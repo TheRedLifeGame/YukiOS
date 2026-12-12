@@ -1,3 +1,11 @@
+[build]
+  base = "webos-desktop"
+  publish = "dist"
+  command = "pnpm build"
+
+[build.environment]
+  NODE_VERSION = "24"
+
 [[headers]]
   for = "/static/apps/libresprite/*"
   [headers.values]

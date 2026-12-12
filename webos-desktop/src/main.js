@@ -31,7 +31,7 @@ import { applyIconPack, getIconPack } from "./shared/iconPack.js";
 import { initLiveIconRefresh } from "./shared/liveIconRefresh.js";
 import { appMap } from "./games/gamesList.js";
 import { taskbarPositionManager } from "./desktopui/taskbarPositionManager.js";
-import { isMobile, isTouchDevice } from "./shared/platformUtils.js";
+import { isMobile } from "./shared/platformUtils.js";
 import { batteryPerformanceManager } from "./services/BatteryPerformanceManager.js";
 import { PortManager } from "./services/PortManager.js";
 import "./styles/batterySaver.css";
@@ -42,6 +42,7 @@ import { init } from "./cursorEffect.js";
 import { initParticleEffects } from "./desktopEffects/particleEffects.js";
 import { versionChecker } from "./versionChecker.js";
 import { $, createElement } from "./shared/domUtils.js";
+import { startFullscreenOnInteraction } from "./desktopui/startFullscreen.js";
 import { StorageKeys } from "./StorageKeys.js";
 import { initSystemSfx } from "./sfx/sfxController.js";
 import { ServiceKeys } from "./ServiceKeys.js";
@@ -62,7 +63,7 @@ initOfflineIndicator();
 document.documentElement.removeAttribute("style");
 
 const root = document.documentElement;
-if (isMobile() || isTouchDevice()) {
+if (isMobile()) {
   root.classList.add("is-mobile");
   document.body.style.cursor = "default";
 }
@@ -97,6 +98,7 @@ window.os = os;
 deckCapture.install();
 
 const boot = showBootScreen();
+startFullscreenOnInteraction();
 
 const preloaded = {};
 

@@ -107,7 +107,7 @@ function run(command, args, extraEnv = {}) {
     cwd: root,
     stdio: "inherit",
     env: { ...process.env, ...extraEnv },
-    shell: process.platform === "win32",
+    shell: process.platform === "win32" && command === "pnpm",
   });
   if (result.status !== 0) {
     process.exit(result.status == null ? 1 : result.status);

@@ -261,6 +261,61 @@ html.is-mobile .desktop.stk-no-taskbar {
   pointer-events: none;
 }
 
+.window-header,
+.browser-tabbar,
+.app-menubar,
+.window-resize-handle {
+  touch-action: none;
+}
+
+.window-resize-handles {
+  --window-resize-edge: 6px;
+  --window-resize-corner: 14px;
+  position: absolute;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+.window-resize-handle {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.window-resize-handle.resize-n,
+.window-resize-handle.resize-s {
+  inset-inline: var(--window-resize-corner);
+  height: var(--window-resize-edge);
+  cursor: ns-resize;
+}
+
+.window-resize-handle.resize-e,
+.window-resize-handle.resize-w {
+  inset-block: var(--window-resize-corner);
+  width: var(--window-resize-edge);
+  cursor: ew-resize;
+}
+
+.window-resize-handle.resize-nw,
+.window-resize-handle.resize-ne,
+.window-resize-handle.resize-sw,
+.window-resize-handle.resize-se {
+  width: var(--window-resize-corner);
+  height: var(--window-resize-corner);
+}
+
+.window-resize-handle:is(.resize-n, .resize-ne, .resize-nw) { top: 0; }
+.window-resize-handle:is(.resize-s, .resize-se, .resize-sw) { bottom: 0; }
+.window-resize-handle:is(.resize-w, .resize-nw, .resize-sw) { left: 0; }
+.window-resize-handle:is(.resize-e, .resize-ne, .resize-se) { right: 0; }
+.window-resize-handle:is(.resize-nw, .resize-se) { cursor: nwse-resize; }
+.window-resize-handle:is(.resize-ne, .resize-sw) { cursor: nesw-resize; }
+
+html.is-mobile .window-resize-handles,
+.window:is([data-fullscreen="true"], [data-tiled="true"]) > .window-resize-handles {
+  display: none;
+}
+
 .window.magnetized {
   box-shadow:
     0 0 0 2px color-mix(in oklch, var(--brand) 55%, transparent),

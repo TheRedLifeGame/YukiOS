@@ -1,4 +1,3 @@
-import { makeDraggable } from "../shared/dragUtils.js";
 import { StorageKeys, os, MODES } from "../framework.js";
 import { $, $$, createElement } from "../shared/domUtils.js";
 import { parseBool } from "../utils/utils.js";
@@ -6,7 +5,6 @@ import {
   wobbleStart,
   wobbleMove,
   wobbleEnd,
-  wobbleCancel,
 } from "./AnimationSystem.js";
 import {
   isPhysicsChaosActive,
@@ -25,9 +23,14 @@ import {
   snapBarActivationZone,
   snapBarDragThreshold,
 } from "./SnapLayoutBar.js";
-import { getSnapAreaPx } from "./snapGeometry.js";
+import { getSnapAreaPx, snapRectToPixels } from "./snapGeometry.js";
+import { getWindowGeometrySpace } from "./windowGeometry.js";
+import { trackWindowPointer } from "./windowPointer.js";
 import { BusEvents } from "../core/EventBus.js";
-const desktop = $("#desktop");
+const draggableWindows = new WeakSet();
+const headerSelector = ".window-header:not(.tc-preview-header), .browser-tabbar, .app-menubar";
+const interactiveSelector =
+  "a, button, input, select, textarea, [contenteditable], .browser-tab, .tab-close, .tab-new-btn, .steam-menu-item, .steam-user-profile, .steam-notifications, .app-menubar-item, .explorer-tab, .explorer-tab-close, .explorer-tab-new, .browser-native-root .tab, .browser-native-root .new-tab, .window-resize-handle";
 
 const MAGNET_BREAK_EXTRA = 8;
 
@@ -89,8 +92,8 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
     return { left: newLeft, top: newTop, magnetized: false, magnetAxis: null };
   const threshold = getMagnetThreshold();
   const breakThreshold = threshold + MAGNET_BREAK_EXTRA;
-  const vpLeft = drag.isFixed ? newLeft : newLeft + drag.desktopRect.left;
-  const vpTop = drag.isFixed ? newTop : newTop + drag.desktopRect.top;
+  const vpLeft = newLeft;
+  const vpTop = newTop;
   const vpRight = vpLeft + winW;
   const vpBottom = vpTop + winH;
   const wasMagnetized = !!drag.magnetized;
@@ -110,7 +113,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
     Math.abs(vpLeft - stuckVpLeft) <= breakThreshold
   ) {
     magnetizedX = true;
-    nextLeft = drag.isFixed ? stuckVpLeft : stuckVpLeft - drag.desktopRect.left;
+    nextLeft = stuckVpLeft;
   } else if (wasX && stuckVpLeft !== null) {
     magnetizedX = false;
     stuckVpLeft = null;
@@ -121,7 +124,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
     Math.abs(vpTop - stuckVpTop) <= breakThreshold
   ) {
     magnetizedY = true;
-    nextTop = drag.isFixed ? stuckVpTop : stuckVpTop - drag.desktopRect.top;
+    nextTop = stuckVpTop;
   } else if (wasY && stuckVpTop !== null) {
     magnetizedY = false;
     stuckVpTop = null;
@@ -144,7 +147,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
       const limit = wasY ? breakThreshold : threshold;
       if (overlapX && dist <= limit) {
         magnetizedY = true;
-        nextTop = drag.isFixed ? stuckTop : stuckTop - drag.desktopRect.top;
+        nextTop = stuckTop;
         stuckVpTop = stuckTop;
       }
     } else if (taskbarPos === "top") {
@@ -155,7 +158,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
       const limit = wasY ? breakThreshold : threshold;
       if (overlapX && dist <= limit) {
         magnetizedY = true;
-        nextTop = drag.isFixed ? stuckTop : stuckTop - drag.desktopRect.top;
+        nextTop = stuckTop;
         stuckVpTop = stuckTop;
       }
     }
@@ -169,7 +172,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
       const limit = wasX ? breakThreshold : threshold;
       if (overlapY && dist <= limit) {
         magnetizedX = true;
-        nextLeft = drag.isFixed ? stuckLeft : stuckLeft - drag.desktopRect.left;
+        nextLeft = stuckLeft;
         stuckVpLeft = stuckLeft;
       }
     } else if (taskbarPos === "right") {
@@ -180,7 +183,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
       const limit = wasX ? breakThreshold : threshold;
       if (overlapY && dist <= limit) {
         magnetizedX = true;
-        nextLeft = drag.isFixed ? stuckLeft : stuckLeft - drag.desktopRect.left;
+        nextLeft = stuckLeft;
         stuckVpLeft = stuckLeft;
       }
     }
@@ -194,9 +197,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
         if (distTop <= threshold) {
           magnetizedY = true;
           const targetVpTop = screenTop;
-          nextTop = drag.isFixed
-            ? targetVpTop
-            : targetVpTop - drag.desktopRect.top;
+          nextTop = targetVpTop;
           stuckVpTop = targetVpTop;
         }
       }
@@ -205,9 +206,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
         if (distBottom <= threshold) {
           const targetVpTop = screenBottom - winH;
           magnetizedY = true;
-          nextTop = drag.isFixed
-            ? targetVpTop
-            : targetVpTop - drag.desktopRect.top;
+          nextTop = targetVpTop;
           stuckVpTop = targetVpTop;
         }
       }
@@ -221,9 +220,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
         if (distLeft <= threshold) {
           magnetizedX = true;
           const targetVpLeft = screenLeft;
-          nextLeft = drag.isFixed
-            ? targetVpLeft
-            : targetVpLeft - drag.desktopRect.left;
+          nextLeft = targetVpLeft;
           stuckVpLeft = targetVpLeft;
         }
       }
@@ -232,9 +229,7 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
         if (distRight <= threshold) {
           const targetVpLeft = screenRight - winW;
           magnetizedX = true;
-          nextLeft = drag.isFixed
-            ? targetVpLeft
-            : targetVpLeft - drag.desktopRect.left;
+          nextLeft = targetVpLeft;
           stuckVpLeft = targetVpLeft;
         }
       }
@@ -258,65 +253,30 @@ function applyMagnet(newLeft, newTop, winW, winH, drag) {
       stuckVpLeft:
         finalStuckVpLeft !== null
           ? finalStuckVpLeft
-          : magnetizedX
-            ? drag.isFixed
-              ? nextLeft
-              : nextLeft + drag.desktopRect.left
-            : null,
+          : magnetizedX ? nextLeft : null,
       stuckVpTop:
         finalStuckVpTop !== null
           ? finalStuckVpTop
-          : magnetizedY
-            ? drag.isFixed
-              ? nextTop
-              : nextTop + drag.desktopRect.top
-            : null,
+          : magnetizedY ? nextTop : null,
     };
   }
   return { left: nextLeft, top: nextTop, magnetized: false, magnetAxis: null };
 }
 
-function applyTaskbarMagnet(newLeft, newTop, winW, winH, drag) {
-  return applyMagnet(newLeft, newTop, winW, winH, drag);
-}
-
-function getClientXY(e) {
-  if (e.touches) {
-    const t = e.touches[0] || e.changedTouches[0];
-    return { clientX: t.clientX, clientY: t.clientY };
-  }
-  return { clientX: e.clientX, clientY: e.clientY };
-}
-
 export function windowMakeDraggable(win, wm) {
+  if (draggableWindows.has(win)) return;
+  draggableWindows.add(win);
   let drag = null;
+  let stopPointer = null;
 
   const initDragState = (posX, posY) => {
-    const disableStretch = isDesktopStretchScrollDisabled();
-    if (disableStretch) {
-      if (getComputedStyle(win).position !== "fixed") {
-        const rect = win.getBoundingClientRect();
-        win.style.left = `${rect.left}px`;
-        win.style.top = `${rect.top}px`;
-        win.style.position = "fixed";
-      }
-    } else if (getComputedStyle(win).position === "fixed") {
-      const rect = win.getBoundingClientRect();
-      const desktopRect = desktop.getBoundingClientRect();
-      const left = rect.left - desktopRect.left + desktop.scrollLeft;
-      const top = rect.top - desktopRect.top + desktop.scrollTop;
-      win.style.left = `${left}px`;
-      win.style.top = `${top}px`;
-      win.style.position = "absolute";
-    }
     const rect = win.getBoundingClientRect();
     const { position: taskbarPosition, rect: taskbarRect } =
       getTaskbarPositionAndRect();
     return {
       offsetX: posX - rect.left,
       offsetY: posY - rect.top,
-      isFixed: getComputedStyle(win).position === "fixed",
-      desktopRect: desktop.getBoundingClientRect(),
+      space: getWindowGeometrySpace(win, rect),
       grabX: posX,
       grabY: posY,
       lastClientX: posX,
@@ -375,29 +335,36 @@ export function windowMakeDraggable(win, wm) {
       drag.unsnapPending = false;
       wm.unsnap(win);
       const r = win.getBoundingClientRect();
-      drag.offsetX = clientX - r.left;
-      drag.offsetY = clientY - r.top;
+      drag.offsetX = Math.min(r.width, drag.offsetX * r.width / drag.winW);
+      drag.offsetY = Math.min(drag.offsetY, r.height);
+      drag.winW = r.width;
+      drag.winH = r.height;
+      drag.space = getWindowGeometrySpace(win, r);
       drag.grabX = clientX;
       drag.grabY = clientY;
       drag.lastClientX = clientX;
       drag.lastClientY = clientY;
     }
 
-    let newLeft = clientX - drag.offsetX;
-    let newTop = clientY - drag.offsetY;
-    if (!drag.isFixed) {
-      newLeft -= drag.desktopRect.left;
-      newTop -= drag.desktopRect.top;
-    }
-    const magnet = applyTaskbarMagnet(
-      newLeft,
-      newTop,
+    const magnet = applyMagnet(
+      clientX - drag.offsetX,
+      clientY - drag.offsetY,
       drag.winW,
       drag.winH,
       drag,
     );
-    newLeft = magnet.left;
-    newTop = magnet.top;
+    const keepVisible = !drag.tiling && !isPhysicsChaosActive();
+    const edge = Math.min(48 * drag.space.scale, drag.winW);
+    const header = Math.min(24 * drag.space.scale, drag.winH);
+    const area = getSnapAreaPx();
+    const left = keepVisible
+      ? Math.max(area.left + edge - drag.winW, Math.min(area.left + area.width - edge, magnet.left))
+      : magnet.left;
+    const top = keepVisible
+      ? Math.max(area.top, Math.min(area.top + area.height - header, magnet.top))
+      : magnet.top;
+    const newLeft = (left - drag.space.originX) / drag.space.scale;
+    const newTop = (top - drag.space.originY) / drag.space.scale;
     drag.magnetized = magnet.magnetized;
     drag.magnetAxis = magnet.magnetAxis;
     if (magnet.magnetized) {
@@ -452,7 +419,7 @@ export function windowMakeDraggable(win, wm) {
     }
   };
 
-  const endDrag = () => {
+  const endDrag = (canceled) => {
     if (!drag) return;
     const chaos = isPhysicsChaosActive();
     wm.isDraggingWindow = false;
@@ -467,13 +434,13 @@ export function windowMakeDraggable(win, wm) {
 
     if (drag.tiling) {
       const tiling = wm.tilingManager;
-      if (tiling && tiling.enabled) {
+      if (!canceled && tiling && tiling.enabled) {
         const targetWinId = tiling.getWindowAtCursor();
         if (targetWinId && targetWinId !== win.id) {
           tiling.swapWindowWithTarget(win.id, targetWinId);
         }
       }
-    } else if (!drag.snapPicked && drag.activeZone && !chaos) {
+    } else if (!canceled && !drag.snapPicked && drag.activeZone && !chaos) {
       wm.applySnap(win, drag.activeZone);
     } else if (!drag.snapPicked && drag.moved) {
       if (chaos) {
@@ -486,325 +453,64 @@ export function windowMakeDraggable(win, wm) {
       }
     }
 
+    delete win.dataset.tilingDrag;
     wm.activeSnapZone = null;
     wm.hideSnapGhost();
     if (wm.triggerSessionSave && !chaos) wm.triggerSessionSave();
     drag = null;
   };
 
-  const initHeader = (h) => {
-    if (h.dataset.dragReady) return;
-    h.dataset.dragReady = "true";
+  win.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || event.defaultPrevented || stopPointer)
+      return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(interactiveSelector))
+      return;
+    const header = target.closest(headerSelector);
+    if (!header && !event.altKey) return;
+    if (win.dataset.fullscreen === "true") return;
 
-    makeDraggable(
-      h,
-      {
-        start(e, posX, posY) {
-          if (e.target instanceof SVGElement) {
-            const btn = e.target.closest("button, a, input, select, textarea");
-            if (btn) return;
-          }
-          e.stopPropagation();
+    stopPointer = trackWindowPointer(header || win, event, {
+      move(moveEvent) {
+        if (!drag) {
+          if (Math.hypot(moveEvent.clientX - event.clientX, moveEvent.clientY - event.clientY) < 4)
+            return;
           wm.bringToFront(win);
           wm.isDraggingWindow = true;
           document.body.classList.add("is-dragging");
-
-          const tilingDragTouched = wm.tilingManager;
-          if (
-            tilingDragTouched &&
-            tilingDragTouched.enabled &&
-            parseBool(win.dataset.tiled)
-          ) {
+          if (wm.tilingManager?.enabled && parseBool(win.dataset.tiled))
             win.dataset.tilingDrag = "true";
-            wobbleStart(win);
-          } else {
-            wobbleStart(win);
-          }
-
-          drag = initDragState(posX, posY);
+          drag = initDragState(event.clientX, event.clientY);
+          wobbleStart(win);
           win.classList.add("dragging");
           if (isPhysicsChaosActive()) grabPhysicsBody(win);
-        },
-
-        move(e, dx, dy, clientX, clientY) {
-          applyDragMove(clientX, clientY);
-          updateSnapBar(clientX, clientY);
-        },
-
-        end() {
-          const hovered = getSnapBarHover();
-          hideSnapBar();
-          if (hovered && drag) {
-            drag.snapPicked = true;
-            try {
-              wm.applySnapRect(win, hovered);
-            } catch {}
-          }
-          endDrag();
-        },
+        }
+        applyDragMove(moveEvent.clientX, moveEvent.clientY);
+        updateSnapBar(moveEvent.clientX, moveEvent.clientY);
       },
-      {
-        ignoreFrom:
-          "button, input, select, textarea, .browser-tab, .tab-close, .tab-new-btn, .steam-menu-item, .steam-user-profile, .steam-notifications, .app-menubar-item, .explorer-tab, .explorer-tab-close, .explorer-tab-new, .browser-native-root .tab, .browser-native-root .new-tab",
+      end(canceled) {
+        const hovered = !canceled && getSnapBarHover();
+        hideSnapBar();
+        if (hovered && drag) {
+          drag.snapPicked = true;
+          wm.applySnapRect(win, hovered);
+        }
+        endDrag(canceled);
+        stopPointer = null;
       },
-    );
-
-    h.addEventListener("contextmenu", (e) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest(
-          ".browser-native-root .tab, .browser-native-root .new-tab",
-        )
-      ) {
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      wm.showWindowContextMenu(e, win);
     });
-  };
+  });
 
-  const isInteractive = (target) => {
-    return !!target.closest(
-      "button, input, select, textarea, .browser-tab, .tab-close, .tab-new-btn, .steam-menu-item, .steam-user-profile, .steam-notifications, .app-menubar-item, .explorer-tab, .explorer-tab-close, .explorer-tab-new, .browser-native-root .tab, .browser-native-root .new-tab",
-    );
-  };
-
-  const isDesktopStretchScrollDisabled = () => {
-    try {
-      return (
-        os.storage.get(StorageKeys.disableDesktopStretchScroll) !== "false"
-      );
-    } catch {
-      return false;
-    }
-  };
-
-  const startResize = (e) => {
-    if (e.target.closest(".window-header, .browser-tabbar, .app-menubar"))
+  win.addEventListener("contextmenu", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest(headerSelector) || target.closest(".browser-native-root .tab, .browser-native-root .new-tab"))
       return;
-    if (e.button !== 2) return;
-    if (!(e.altKey || e.metaKey)) return;
-    if (isInteractive(e.target)) return;
-
-    wm.bringToFront(win);
-    e.preventDefault();
-    e.stopPropagation();
-
-    wm.isDraggingWindow = true;
-    document.body.classList.add("is-resizing");
-
-    const wasSnapped = !!win.dataset.snapZone;
-    if (wasSnapped) wm.unsnap(win);
-
-    const { clientX: startX, clientY: startY } = getClientXY(e);
-    const rect = win.getBoundingClientRect();
-    const startWidth = rect.width;
-    const startHeight = rect.height;
-    const MIN_SIZE = 300;
-
-    const onMouseMove = (e) => {
-      const { clientX, clientY } = getClientXY(e);
-      let newWidth = Math.max(MIN_SIZE, startWidth + (clientX - startX));
-      let newHeight = Math.max(MIN_SIZE, startHeight + (clientY - startY));
-      let magnetized = false;
-      if (isMagnetEnabled() && !win.dataset.tilingDrag) {
-        const threshold = getMagnetThreshold();
-        const { position: taskbarPos, rect: taskbarRect } =
-          getTaskbarPositionAndRect();
-        const tilingInset = getTilingBarInset();
-        const screenRight = window.innerWidth;
-        const screenBottom = window.innerHeight - tilingInset.bottom;
-        const curLeft = rect.left;
-        const curTop = rect.top;
-        const curRight = curLeft + newWidth;
-        const curBottom = curTop + newHeight;
-        if (taskbarPos === "right" && taskbarRect) {
-          if (Math.abs(curRight - taskbarRect.left) <= threshold) {
-            newWidth = Math.max(MIN_SIZE, taskbarRect.left - curLeft);
-            magnetized = true;
-          }
-        } else if (taskbarPos !== "right") {
-          if (Math.abs(curRight - screenRight) <= threshold) {
-            newWidth = Math.max(MIN_SIZE, screenRight - curLeft);
-            magnetized = true;
-          }
-        }
-        if (taskbarPos === "bottom" && taskbarRect) {
-          if (Math.abs(curBottom - taskbarRect.top) <= threshold) {
-            newHeight = Math.max(MIN_SIZE, taskbarRect.top - curTop);
-            magnetized = true;
-          }
-        } else if (taskbarPos !== "bottom") {
-          if (Math.abs(curBottom - screenBottom) <= threshold) {
-            newHeight = Math.max(MIN_SIZE, screenBottom - curTop);
-            magnetized = true;
-          }
-        }
-      }
-      win.classList.toggle("magnetized", magnetized);
-      win.style.width = `${newWidth}px`;
-      win.style.height = `${newHeight}px`;
-
-      const entry = wm.openWindows.get(win.id);
-      if (entry?.record) {
-        entry.record.setGeometry(rect.left, rect.top, newWidth, newHeight);
-      }
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-      document.removeEventListener("touchmove", onMouseMove);
-      document.removeEventListener("touchend", onMouseUp);
-      document.removeEventListener("touchcancel", onMouseUp);
-      wm.isDraggingWindow = false;
-      document.body.classList.remove("is-resizing");
-      win.classList.remove("magnetized");
-      if (wm.triggerSessionSave) wm.triggerSessionSave();
-    };
-
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-    document.addEventListener("touchmove", onMouseMove, { passive: false });
-    document.addEventListener("touchend", onMouseUp);
-    document.addEventListener("touchcancel", onMouseUp);
-  };
-
-  const startAltDrag = (e) => {
-    if (e.button !== 0) return;
-    if (!e.altKey) return;
-    if (isInteractive(e.target)) return;
-
-    wm.bringToFront(win);
-    e.preventDefault();
-    e.stopPropagation();
-
-    wm.isDraggingWindow = true;
-    document.body.classList.add("is-dragging");
-
-    const wasSnapped = !!win.dataset.snapZone;
-    const disableStretch = isDesktopStretchScrollDisabled();
-
-    if (disableStretch) {
-      if (getComputedStyle(win).position !== "fixed") {
-        const rect = win.getBoundingClientRect();
-        win.style.left = `${rect.left}px`;
-        win.style.top = `${rect.top}px`;
-        win.style.position = "fixed";
-      }
-    } else if (getComputedStyle(win).position === "fixed") {
-      const rect = win.getBoundingClientRect();
-      const desktopRect = desktop.getBoundingClientRect();
-      const left = rect.left - desktopRect.left + desktop.scrollLeft;
-      const top = rect.top - desktopRect.top + desktop.scrollTop;
-      win.style.left = `${left}px`;
-      win.style.top = `${top}px`;
-      win.style.position = "absolute";
-    }
-
-    if (wasSnapped) wm.unsnap(win);
-    wobbleStart(win);
-
-    const { clientX: startX, clientY: startY } = getClientXY(e);
-    const rect = win.getBoundingClientRect();
-    const { position: taskbarPosition, rect: taskbarRect } =
-      getTaskbarPositionAndRect();
-    drag = {
-      offsetX: startX - rect.left,
-      offsetY: startY - rect.top,
-      isFixed: getComputedStyle(win).position === "fixed",
-      desktopRect: desktop.getBoundingClientRect(),
-      grabX: startX,
-      grabY: startY,
-      lastClientX: startX,
-      lastClientY: startY,
-      unsnapPending: false,
-      tiling: !!win.dataset.tilingDrag,
-      tilingHovered: null,
-      snapBounds: getSnapBounds(),
-      activeZone: null,
-      newLeft: rect.left,
-      newTop: rect.top,
-      moved: false,
-      winW: rect.width,
-      winH: rect.height,
-      taskbarPosition,
-      taskbarRect,
-      magnetized: false,
-      magnetAxis: null,
-      stuckVpLeft: null,
-      stuckVpTop: null,
-    };
-    win.classList.add("dragging");
-
-    let pendingEvent = null;
-    let rafId = null;
-    const flush = () => {
-      rafId = null;
-      if (!pendingEvent) return;
-      const ev = pendingEvent;
-      pendingEvent = null;
-      applyDragMove(ev.clientX, ev.clientY);
-    };
-    const onMove = (ev) => {
-      pendingEvent = ev;
-      if (rafId == null) rafId = requestAnimationFrame(flush);
-    };
-    const onUp = () => {
-      if (rafId != null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (pendingEvent) {
-        applyDragMove(pendingEvent.clientX, pendingEvent.clientY);
-        pendingEvent = null;
-      }
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      document.removeEventListener("touchmove", onMove);
-      document.removeEventListener("touchend", onUp);
-      document.removeEventListener("touchcancel", onUp);
-      endDrag();
-    };
-
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-    document.addEventListener("touchmove", onMove, { passive: false });
-    document.addEventListener("touchend", onUp);
-    document.addEventListener("touchcancel", onUp);
-  };
-
-  const existing = win.querySelectorAll(
-    ".window-header:not(.tc-preview-header), .browser-tabbar, .app-menubar",
-  );
-  existing.forEach(initHeader);
-
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      if (m.addedNodes.length) {
-        win
-          .querySelectorAll(
-            ".window-header:not(.tc-preview-header), .browser-tabbar, .app-menubar",
-          )
-          .forEach(initHeader);
-        break;
-      }
-    }
+    event.preventDefault();
+    event.stopPropagation();
+    wm.showWindowContextMenu(event, win);
   });
-  observer.observe(win, { childList: true, subtree: true });
-
-  win.addEventListener("mousedown", startResize);
-  win.addEventListener("touchstart", startResize, { passive: false });
-  win.addEventListener("mousedown", startAltDrag);
-  win.addEventListener("touchstart", startAltDrag, { passive: false });
-  win.addEventListener("contextmenu", (e) => {
-    if (e.altKey || e.metaKey) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  });
-  win.addEventListener("remove", () => observer.disconnect());
+  win.addEventListener("remove", () => stopPointer?.());
 }
 
 export function getSnapBounds() {
@@ -893,11 +599,26 @@ export function hideSnapGhost(wm) {
   }
 }
 
-function snapPercent(value, total) {
-  const num =
-    typeof value === "number" ? value : parseFloat(String(value ?? "0"));
-  if (!Number.isFinite(num)) return 0;
-  return (num / 100) * total;
+const edgeSnapLayouts = {
+  maximize: { left: 0, top: 0, width: 100, height: 100 },
+  left: { left: 0, top: 0, width: 50, height: 100 },
+  right: { left: 50, top: 0, width: 50, height: 100 },
+  "top-left": { left: 0, top: 0, width: 50, height: 50 },
+  "top-right": { left: 50, top: 0, width: 50, height: 50 },
+  "bottom-left": { left: 0, top: 50, width: 50, height: 50 },
+  "bottom-right": { left: 50, top: 50, width: 50, height: 50 },
+};
+
+function setSnapGeometry(win, layout) {
+  const rect = snapRectToPixels(layout);
+  const { scale, originX, originY } = getWindowGeometrySpace(win);
+  Object.assign(win.style, {
+    top: `${(rect.top - originY) / scale}px`,
+    left: `${(rect.left - originX) / scale}px`,
+    width: `${rect.width / scale}px`,
+    height: `${rect.height / scale}px`,
+  });
+  os.events.emit(BusEvents.WINDOW_SNAPPED);
 }
 
 export function applySnapRect(wm, win, rect) {
@@ -911,23 +632,12 @@ export function applySnapRect(wm, win, rect) {
   win.dataset.snapZone = "snap-layout";
   win.dataset.oldStyle = win.getAttribute("style");
   updateMaximizeControls(win);
-
-  const area = getSnapAreaPx();
-  const left = area.left + snapPercent(rect.left, area.width);
-  const top = area.top + snapPercent(rect.top, area.height);
-  const width = Math.max(0, snapPercent(rect.width, area.width));
-  const height = Math.max(0, snapPercent(rect.height, area.height));
-
-  Object.assign(win.style, {
-    top: `${Math.round(top)}px`,
-    left: `${Math.round(left)}px`,
-    width: `${Math.round(width)}px`,
-    height: `${Math.round(height)}px`,
-  });
-  os.events.emit(BusEvents.WINDOW_SNAPPED);
+  setSnapGeometry(win, rect);
 }
 
 export function applySnap(wm, win, zone, skipSavePreSnap = false) {
+  const layout = edgeSnapLayouts[zone];
+  if (!layout) return;
   const entry = wm.openWindows.get(win.id);
   if (entry?.record) {
     if (!skipSavePreSnap) {
@@ -939,114 +649,7 @@ export function applySnap(wm, win, zone, skipSavePreSnap = false) {
   win.dataset.snapZone = zone;
   win.dataset.oldStyle = win.getAttribute("style");
   updateMaximizeControls(win);
-
-  const taskbar = $("#taskbar");
-  let taskbarPosition = "bottom";
-
-  if (taskbar) {
-    taskbarPosition = taskbar.classList.contains("position-left")
-      ? "left"
-      : taskbar.classList.contains("position-right")
-        ? "right"
-        : taskbar.classList.contains("position-top")
-          ? "top"
-          : "bottom";
-  }
-
-  const root = document.documentElement;
-  const taskbarH = taskbar
-    ? `${taskbar.getBoundingClientRect().height}px`
-    : getComputedStyle(root).getPropertyValue("--taskbar-h").trim() || "3.2em";
-
-  let tilingBarH = "0px";
-  let tilingBarTop = "0px";
-  const tilingBar = $("#tiling-bar");
-  if (
-    tilingBar &&
-    tilingBar.style.display !== "none" &&
-    os.modes.isActive(MODES.TILING)
-  ) {
-    tilingBarH = getComputedStyle(tilingBar).height || "38px";
-    tilingBarTop = tilingBar.classList.contains("position-bottom")
-      ? "0px"
-      : tilingBarH;
-  }
-
-  const topOffset =
-    taskbarPosition === "top"
-      ? `calc(${taskbarH} + ${tilingBarTop})`
-      : tilingBarTop;
-
-  let availableWidth, availableHeight;
-
-  if (taskbarPosition === "left" || taskbarPosition === "right") {
-    availableWidth = `calc(100vw - ${taskbarH})`;
-    availableHeight = "100vh";
-  } else {
-    availableWidth = "100vw";
-    availableHeight = `calc(100vh - ${taskbarH} - ${tilingBarH})`;
-  }
-
-  const halfW =
-    taskbarPosition === "left" || taskbarPosition === "right"
-      ? `calc(50vw - ${taskbarH} / 2)`
-      : "50vw";
-  const halfH =
-    taskbarPosition === "top" || taskbarPosition === "bottom"
-      ? `calc(50vh - ${taskbarH} / 2)`
-      : "50vh";
-
-  if (zone === "maximize") {
-    Object.assign(win.style, {
-      top: topOffset,
-      left: "0",
-      width: availableWidth,
-      height: availableHeight,
-    });
-  } else if (zone === "left") {
-    Object.assign(win.style, {
-      top: topOffset,
-      left: "0",
-      width: halfW,
-      height: availableHeight,
-    });
-  } else if (zone === "right") {
-    Object.assign(win.style, {
-      top: topOffset,
-      left: halfW,
-      width: halfW,
-      height: availableHeight,
-    });
-  } else if (zone === "top-left") {
-    Object.assign(win.style, {
-      top: topOffset,
-      left: "0",
-      width: halfW,
-      height: halfH,
-    });
-  } else if (zone === "top-right") {
-    Object.assign(win.style, {
-      top: topOffset,
-      left: halfW,
-      width: halfW,
-      height: halfH,
-    });
-  } else if (zone === "bottom-left") {
-    Object.assign(win.style, {
-      top: `calc(${topOffset} + ${halfH})`,
-      left: "0",
-      width: halfW,
-      height: halfH,
-    });
-  } else if (zone === "bottom-right") {
-    Object.assign(win.style, {
-      top: `calc(${topOffset} + ${halfH})`,
-      left: halfW,
-      width: halfW,
-      height: halfH,
-    });
-  }
-  os.events.emit(BusEvents.WINDOW_SNAPPED);
+  setSnapGeometry(win, layout);
 }
 
 export function unsnap(wm, win) {

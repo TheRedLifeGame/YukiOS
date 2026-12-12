@@ -1,0 +1,15 @@
+{
+  "date": "December 12, 2026",
+  "label": "Compact Desktop",
+  "sections": [
+    {
+      "icon": "fas fa-desktop",
+      "title": "Compact Desktop",
+      "items": [
+        ["fas fa-up-down-left-right", "Window Controls", "Move and resize windows on a 1366 × 768 display."],
+        ["fas fa-expand", "Fullscreen Startup", "Enter fullscreen on your first click when the browser supports it."],
+        ["fas fa-globe", "No Proxy", "Load supported sites directly or open them in your browser."]
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import { StorageKeys, os } from "../framework.js";
 import { $, $$ } from "../shared/domUtils.js";
+import { getSnapAreaPx } from "./snapGeometry.js";
+import { getWindowScale } from "./windowGeometry.js";
 export class LayoutManager {
   constructor(manager) {
     this.manager = manager;
@@ -57,29 +59,26 @@ export class LayoutManager {
 
   getScreenBounds() {
     const padding = 20;
-    const taskbarPosition =
-      os.storage.get(StorageKeys.taskbarPosition) || "bottom";
-    const taskbar = $("#taskbar");
-    let taskbarSize = 0;
-    if (taskbar) {
-      const rect = taskbar.getBoundingClientRect();
-      taskbarSize =
-        taskbarPosition === "left" || taskbarPosition === "right"
-          ? rect.width
-          : rect.height;
-    }
+    const area = getSnapAreaPx();
+    const scale = getWindowScale();
+    return {
+      minX: (area.left + padding) / scale,
+      minY: (area.top + padding) / scale,
+      maxX: (area.left + area.width - padding) / scale,
+      maxY: (area.top + area.height - padding) / scale,
+    };
+  }
 
-    let minX = padding;
-    let minY = padding;
-    let maxX = window.innerWidth - padding;
-    let maxY = window.innerHeight - padding;
-
-    if (taskbarPosition === "left") minX += taskbarSize;
-    else if (taskbarPosition === "right") maxX -= taskbarSize;
-    else if (taskbarPosition === "top") minY += taskbarSize;
-    else maxY -= taskbarSize;
-
-    return { minX, minY, maxX, maxY };
+  fitWindow(width, height, position) {
+    const { minX, minY, maxX, maxY } = this.getScreenBounds();
+    const fitWidth = Math.min(width, Math.max(1, maxX - minX));
+    const fitHeight = Math.min(height, Math.max(1, maxY - minY));
+    return {
+      width: fitWidth,
+      height: fitHeight,
+      left: Math.max(minX, Math.min(maxX - fitWidth, position.left ?? minX)),
+      top: Math.max(minY, Math.min(maxY - fitHeight, position.top ?? minY)),
+    };
   }
 
   getTaskbarOffset() {

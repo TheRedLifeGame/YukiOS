@@ -13,7 +13,10 @@ export function getSnapAreaPx() {
         : taskbar.classList.contains("position-top")
           ? "top"
           : "bottom";
-    taskbarH = taskbar.getBoundingClientRect().height;
+    const rect = taskbar.getBoundingClientRect();
+    taskbarH = taskbarPosition === "left" || taskbarPosition === "right"
+      ? rect.width
+      : rect.height;
   }
 
   let tilingBarH = 0;
@@ -24,14 +27,14 @@ export function getSnapAreaPx() {
     tilingBar.style.display !== "none" &&
     os.modes.isActive(MODES.TILING)
   ) {
-    tilingBarH = parseFloat(getComputedStyle(tilingBar).height) || 0;
+    tilingBarH = tilingBar.getBoundingClientRect().height;
     tilingBarTop = tilingBar.classList.contains("position-bottom")
       ? 0
       : tilingBarH;
   }
 
   const left = taskbarPosition === "left" ? taskbarH : 0;
-  const top = taskbarPosition === "top" ? taskbarH : tilingBarTop;
+  const top = (taskbarPosition === "top" ? taskbarH : 0) + tilingBarTop;
   const width =
     window.innerWidth -
     (taskbarPosition === "left" || taskbarPosition === "right" ? taskbarH : 0);

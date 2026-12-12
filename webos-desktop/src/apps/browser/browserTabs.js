@@ -21,6 +21,7 @@ import {
   checkWispHealth,
 } from "../../shared/transportRouter.js";
 import { buildYukiHomeSrcdoc } from "./yukiHome.js";
+import { getDirectPageUrl, isNoProxyEnabled } from "./browserNetworkMode.js";
 import { escapeDinoGameAttr } from "../../shared/dino/dinoGame.js";
 import {
   isPluginEnabled as isWindowOpenPluginEnabled,
@@ -80,6 +81,7 @@ const YUKI_HOME_ICON =
   "https://gcore.jsdelivr.net/gh/NaoTomori1/YukiOS@main/static/icons/logo.png";
 const VIEWPORT_SANDBOX =
   "allow-scripts allow-forms allow-same-origin allow-popups allow-top-navigation-by-user-activation allow-modals";
+const DIRECT_VIEWPORT_SANDBOX = "allow-scripts allow-forms allow-popups";
 const FALLBACK_WISP = "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/";
 const MAX_HISTORY = 500;
 const MAX_CLOSED = 20;
@@ -634,10 +636,14 @@ export function createTabsStore(viewportContainer, opts = {}) {
   function applyVisibility() {
     showTabViewports();
   }
-  function createViewport() {
+  function createViewport(direct = false) {
     const frame = createElement("iframe", {
       className: "file-protocol-viewport",
-      attributes: { sandbox: VIEWPORT_SANDBOX, title: "web view" },
+      attributes: {
+        sandbox: direct ? DIRECT_VIEWPORT_SANDBOX : VIEWPORT_SANDBOX,
+        title: "web view",
+        ...(direct ? { referrerpolicy: "no-referrer" } : {}),
+      },
     });
     setStyle(frame, {
       flex: "1",
@@ -647,6 +653,18 @@ export function createTabsStore(viewportContainer, opts = {}) {
       display: "none",
     });
     return frame;
+  }
+  function prepareViewport(tab, directUrl = "") {
+    if (!tab?.viewport) return null;
+    if (Boolean(tab.directUrl) !== Boolean(directUrl)) {
+      const nextViewport = createViewport(Boolean(directUrl));
+      tab.viewport.replaceWith(nextViewport);
+      tab.viewport = nextViewport;
+      applyVisibility();
+      applyZoomToViewport(tab);
+    }
+    tab.directUrl = directUrl;
+    return tab.viewport;
   }
   function pushNavEntry(tab, url) {
     if (tab.navSuppressed) return;
@@ -724,8 +742,17 @@ export function createTabsStore(viewportContainer, opts = {}) {
         void statusErr;
       }
       const currentUrl = String(url);
+      const directUrl =
+        isNoProxyEnabled() && !opts.shouldUseTor?.(currentUrl)
+          ? getDirectPageUrl(currentUrl)
+          : "";
+      const viewport = prepareViewport(tab, directUrl);
+      if (directUrl) {
+        viewport.src = directUrl;
+        return { handled: true, url: currentUrl };
+      }
       if (currentUrl === "yuki://home" || currentUrl === "yuki://newtab") {
-        renderNewTab(tab.viewport);
+        renderNewTab(viewport);
         return { handled: true, url };
       }
       if (currentUrl.startsWith("yuki://")) {
@@ -733,9 +760,10 @@ export function createTabsStore(viewportContainer, opts = {}) {
         return { handled: true, url };
       }
       try {
-        const result = await renderFileProtocolUrl(tab.viewport, url, {
+        const result = await renderFileProtocolUrl(viewport, url, {
           wispUrl: currentWispUrl(),
         });
+        if (tab.viewport !== viewport) return null;
         if (result && result.title) tab.title = result.title;
         applyZoomToViewport(tab);
         const switchedWisp =
@@ -843,6 +871,7 @@ export function createTabsStore(viewportContainer, opts = {}) {
       favicon: faviconForUrl(target),
       loading: false,
       viewport,
+      directUrl: "",
       navStack: [target],
       navIndex: 0,
       navSuppressed: false,
@@ -3419,6 +3448,8 @@ export function createTabsStore(viewportContainer, opts = {}) {
     updateMenuBadges,
     getActive,
     getAll,
+    normalizeUrl,
+    prepareViewport,
     goBack,
     goForward,
     reload,

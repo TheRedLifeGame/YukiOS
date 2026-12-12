@@ -42,6 +42,11 @@ import {
   isPopupInterceptEnabled,
 } from "../core/ScramjetPopupManager.js";
 import { buildBrowserView } from "./browser/browserView.js";
+import {
+  getDirectPageUrl,
+  isNoProxyEnabled,
+  setNoProxyEnabled,
+} from "./browser/browserNetworkMode.js";
 import { isEpoxyOnlyWisp } from "../shared/wispConfig.js";
 import { isOnline } from "../offline/offlineStatus.js";
 const THEME_VARS = [
@@ -252,6 +257,17 @@ export class BrowserApp extends BaseApp {
     const msgHandler = (e) => {
       const data = e.data;
       if (!data || !data.type) return;
+      const view = this.windowHandlers.get(winId)?.view;
+      const fromBrowserTab = view?.tabsApi
+        ?.getAll()
+        .some((tab) => !tab.directUrl && tab.viewport?.contentWindow === e.source);
+      const fromTorFrame =
+        this.element?.id === winId && this.torIframe?.contentWindow === e.source;
+      if (
+        e.origin !== window.location.origin ||
+        (!fromBrowserTab && !fromTorFrame)
+      )
+        return;
       if (
         data.type === "browser-navigate" ||
         data.type === "navigate" ||
@@ -518,6 +534,7 @@ export class BrowserApp extends BaseApp {
         initialUrl,
         appId: "browserApp",
         instanceNum,
+        shouldUseTor: (url) => this.isTorUrl(url),
         onNavigate: (url) => this.navigateSingleLayer(winId, url),
         onAction: (action) => this.handleBrowserAction(winId, action),
       });
@@ -550,7 +567,9 @@ export class BrowserApp extends BaseApp {
     }
     os.window.makeDraggable(element);
     os.window.makeResizable(element);
-    this.navigateSingleLayer(winId, initialUrl);
+    if (!view.tabsApi.getActive()?.directUrl) {
+      this.navigateSingleLayer(winId, initialUrl);
+    }
   }
   handleBrowserAction(winId, action) {
     const entry = this.windowHandlers.get(winId);
@@ -564,6 +583,16 @@ export class BrowserApp extends BaseApp {
         : action?.id || action?.type || action?.action || "";
     const id = String(raw || "").toLowerCase();
     const payload = typeof action === "object" && action ? action : {};
+    if (id === "toggle-no-proxy") {
+      setNoProxyEnabled(!isNoProxyEnabled());
+      for (const browser of this.windowHandlers.values()) {
+        browser.view?.tabsApi?.refresh?.();
+      }
+      if (active && getDirectPageUrl(active.url) && !this.isTorUrl(active.url)) {
+        this.navigateSingleLayer(winId, active.url);
+      }
+      return;
+    }
     const syncAddress = (value) => {
       const target = value || active?.url || entry.lastUrl || "";
       if (!target) return;
@@ -671,7 +700,7 @@ export class BrowserApp extends BaseApp {
       return;
     }
     if (id === "reload" || id === "refresh") {
-      if (!callBehavior(["reload", "refresh", "reloadTab"])) {
+      if (!callBehavior(["reload", "reloadTab"])) {
         const url = active?.url || entry.lastUrl || "";
         if (url) this.navigateSingleLayer(winId, url);
       }
@@ -1061,8 +1090,9 @@ export class BrowserApp extends BaseApp {
         this.updateAdblockPopup(winId);
       }
     } catch {}
-    const urlText = String(rawUrl || "");
-    if (!urlText) return;
+    if (!rawUrl) return;
+    const tabsApi = entry.view?.tabsApi;
+    const urlText = tabsApi?.normalizeUrl(rawUrl) || String(rawUrl);
     entry.lastUrl = urlText;
     maybeTriggerSmartlink();
     if (!isDirectLoadUrl(urlText) && this.isTorUrl(urlText)) {
@@ -1078,7 +1108,16 @@ export class BrowserApp extends BaseApp {
       }
     }
     if (!active) return;
-    const viewport = active.viewport || null;
+    if (
+      isNoProxyEnabled() &&
+      !this.isTorUrl(urlText) &&
+      getDirectPageUrl(urlText)
+    ) {
+      this.closePdfViewer(winId);
+      await tabsApi.navigateTab(active.id, urlText);
+      return;
+    }
+    const viewport = tabsApi?.prepareViewport(active) || active.viewport;
     if (!viewport) return;
     try {
       this.closePdfViewer(winId);
@@ -1165,6 +1204,7 @@ export class BrowserApp extends BaseApp {
     if (localTarget) {
       try {
         const result = await this.handleLocalRequest(urlText);
+        if (active.viewport !== viewport) return;
         const title = result.title || urlText;
         if (result.blobUrl) {
           viewport.removeAttribute("srcdoc");
@@ -1202,6 +1242,7 @@ export class BrowserApp extends BaseApp {
             filename = decodeURIComponent(filename);
           } catch {}
           await this.openPdfViewer(winId, entry, active, viewport, urlText);
+          if (active.viewport !== viewport) return;
           entry.lastUrl = urlText;
           syncViewAddress(urlText, filename);
           reportDone();
@@ -1211,11 +1252,13 @@ export class BrowserApp extends BaseApp {
     }
     try {
       const outcome = await renderFileProtocolUrl(viewport, urlText);
+      if (active.viewport !== viewport) return;
       const finalUrl = outcome?.url || urlText;
       entry.lastUrl = finalUrl;
       syncViewAddress(finalUrl, outcome?.title || finalUrl);
       reportDone();
     } catch {
+      if (active.viewport !== viewport) return;
       try {
         viewport.src = "about:blank";
         viewport.srcdoc = this.buildLocalErrorPage(

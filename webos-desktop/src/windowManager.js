@@ -380,11 +380,12 @@ export class WindowManager {
       const deckEntry = this.openWindows.get(win.id);
       if (deckEntry?.record) deckEntry.record.fullscreen = true;
     } else {
+      const geometry = this.layoutManager.fitWindow(finalW, finalH, position);
       Object.assign(win.style, {
-        width: `${finalW}px`,
-        height: `${finalH}px`,
-        left: `${position.left}px`,
-        top: `${position.top}px`,
+        width: `${geometry.width}px`,
+        height: `${geometry.height}px`,
+        left: `${geometry.left}px`,
+        top: `${geometry.top}px`,
         position: disableDesktopStretchScroll ? "fixed" : "absolute",
         zIndex: this.nextWindowZIndex(),
       });

@@ -780,6 +780,30 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 0 0 1px var(--accent-glow);
 }
+.browser-native-root .nav .browser-no-proxy-btn {
+  width: auto;
+  padding-inline: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.browser-native-root .nav .browser-no-proxy-btn[aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--surface-hover);
+}
+.browser-native-root .browser-direct-notice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.browser-native-root .browser-direct-notice a {
+  color: var(--brand);
+  text-decoration: underline;
+}
 .browser-native-root .adblock-popup-anchor {
   position: relative;
   display: flex;

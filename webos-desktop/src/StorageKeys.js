@@ -292,6 +292,7 @@ export const StorageKeys = {
   steamDeckFavorites: "yukiOS_steam_deck_favorites",
   steamDeckCollections: "yukiOS_steam_deck_collections",
   browserTransport: "yukiOS_browser_transport",
+  browserNoProxy: "yukiOS_browser_no_proxy",
   friendsLiveActivity: "yukiOS_friends_live_activity",
   socialPresence: "yukiOS_social_presence",
   socialDnd: "yukiOS_social_dnd",

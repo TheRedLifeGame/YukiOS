@@ -11,6 +11,7 @@ import {
 import { KeybindManager } from "../../keybindManager.js";
 import { getWispUrl } from "../../shared/wispConfig.js";
 import { createTabsStore } from "./browserTabs.js";
+import { isNoProxyEnabled } from "./browserNetworkMode.js";
 import { showTabMenu, showClosedTabsMenu } from "./browserTabMenu.js";
 import {
   bindBrowserAdClose,
@@ -459,6 +460,16 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   addressWrapper.appendChild(homeBtn);
   nav.appendChild(addressWrapper);
   const actionGroup = createElement("div", { className: "nav-action-group" });
+  const noProxyBtn = createElement("button", {
+    className: "browser-no-proxy-btn",
+    text: "No Proxy",
+    attributes: {
+      type: "button",
+      "aria-pressed": "false",
+      "data-tooltip": "Load websites directly instead of using the proxy",
+    },
+  });
+  bindEvent(noProxyBtn, "click", () => fireAction("toggle-no-proxy"));
   const sidebarBtn = createElement("button", {
     className: "nav-action-btn",
     id: makeId("sidebar-btn", suffix),
@@ -679,6 +690,7 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
     "wisp-settings",
     fireAction,
   );
+  actionGroup.appendChild(noProxyBtn);
   actionGroup.appendChild(sidebarBtn);
   actionGroup.appendChild(paletteBtn);
   actionGroup.appendChild(splitBtn);
@@ -703,6 +715,7 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   els.starBtn = starBtn;
   els.homeBtn = homeBtn;
   els.actionGroup = actionGroup;
+  els.noProxyBtn = noProxyBtn;
   els.sidebarBtn = sidebarBtn;
   els.paletteBtn = paletteBtn;
   els.splitBtn = splitBtn;
@@ -1020,9 +1033,22 @@ export function buildBrowserView(rootContainer, opts = {}) {
   browserContainer.appendChild(navParts.tabsContainer);
   browserContainer.appendChild(navParts.nav);
   const contentParts = buildContentArea(suffix, fireAction, els);
+  const directNotice = createElement("div", {
+    className: "browser-direct-notice",
+    attributes: { hidden: "" },
+  });
+  directNotice.appendChild(
+    createElement("span", { text: "Some sites block embedded browsing." }),
+  );
+  const directLink = createElement("a", {
+    text: "Open in host browser",
+    attributes: { target: "_blank", rel: "noopener noreferrer" },
+  });
+  directNotice.appendChild(directLink);
   browserContainer.appendChild(contentParts.bookmarkBar);
   browserContainer.appendChild(contentParts.loadingWrap);
   browserContainer.appendChild(contentParts.adBar);
+  browserContainer.appendChild(directNotice);
   browserContainer.appendChild(contentParts.iframeContainer);
   browserContainer.appendChild(contentParts.tooltip);
   shell.appendChild(browserContainer);
@@ -1129,6 +1155,7 @@ export function buildBrowserView(rootContainer, opts = {}) {
     onProgress: handleLoadProgress,
     addressInput,
     root,
+    shouldUseTor: opts.shouldUseTor,
     onSidebarMode: (on) => {
       applySidebarMode(on);
       renderTabStrip();
@@ -1207,6 +1234,13 @@ export function buildBrowserView(rootContainer, opts = {}) {
     placeNavGroup();
     const tabs = store.getAll();
     const active = store.getActive();
+    els.noProxyBtn.setAttribute("aria-pressed", String(isNoProxyEnabled()));
+    const directUrl = active?.directUrl && /^https?:\/\//i.test(active.url)
+      ? active.directUrl
+      : "";
+    directNotice.hidden = !directUrl;
+    if (directUrl) directLink.href = directUrl;
+    else directLink.removeAttribute("href");
     tabs.forEach((tab) => {
       const isActive = active !== null && active.id === tab.id;
       const pinned = tab.isPinned === true;
@@ -1475,6 +1509,8 @@ export function buildBrowserView(rootContainer, opts = {}) {
     getAll() {
       return store.getAll();
     },
+    normalizeUrl: store.normalizeUrl,
+    prepareViewport: store.prepareViewport,
     navigateTab(id, url) {
       return store.navigateTab(id, url);
     },
@@ -1692,7 +1728,7 @@ export function buildBrowserView(rootContainer, opts = {}) {
     relayRow.textContent = relayHost;
     popup.appendChild(relayRow);
     const transportRow = createElement("div", { className: "ctx-menu-url" });
-    transportRow.textContent = "WISP relay";
+    transportRow.textContent = current?.directUrl ? "No Proxy" : "WISP relay";
     popup.appendChild(transportRow);
     const copyBtn = createElement("button", {
       className: "ctx-menu-item",
@@ -1927,7 +1963,7 @@ export function buildBrowserView(rootContainer, opts = {}) {
     popup.classList.remove("open");
   });
   renderBookmarks();
-  store.addTab(initialUrl);
+  const initialTab = store.addTab(initialUrl);
   try {
     if (os.storage.get(StorageKeys.browserRestoreTabs) === true) {
       const savedTabs = os.storage.get(StorageKeys.browserOpenTabs);
@@ -1944,10 +1980,12 @@ export function buildBrowserView(rootContainer, opts = {}) {
       }
     }
   } catch {}
+  if (initialTab && store.getActive()?.id !== initialTab.id) {
+    store.switchTab(initialTab.id);
+  }
   store.updateStarButton();
   store.updateMenuBadges();
   renderTabStrip();
-  syncAddress(initialUrl);
   return {
     root,
     tabStrip,
