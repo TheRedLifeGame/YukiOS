@@ -3,10 +3,9 @@ import { createElement, os, StorageKeys } from "../framework.js";
 import { $ } from "../shared/domUtils.js";
 import { modeManager, MODES } from "../modeManager.js";
 import { BusEvents } from "../core/EventBus.js";
-import { resolveIconUrl } from "../shared/assetResolver.js";
 import { showStartStyleMenu } from "../shared/contextMenu.js";
 import { toggleDesktopFullscreen } from "../desktopui/startFullscreen.js";
-import { getLauncher, initLauncher, destroyLauncher } from "./Launcher.js";
+import { getLauncher, initLauncher, destroyLauncher, resolveChromeOsAppIcon } from "./Launcher.js";
 import { CHROMEOS_GAME_LIBRARY_ID, isChromeOsGame } from "./appVisibility.js";
 import { getAppRegistry } from "../appRegistry.js";
 import { ChromeOsQuickSettings } from "./quickSettings.js";
@@ -31,19 +30,20 @@ const DEFAULT_SHELF_APPS = [
   },
 ];
 
-function createShelfIcon(icon) {
+function createShelfIcon(appId, icon) {
   const wrapper = createElement("span", {
     className: "shelf-item-icon",
     attributes: { "aria-hidden": "true" },
   });
   const effective = getEffectiveIcon(icon || "papirus:apps/application-default-icon");
-  if (typeof effective === "string" && effective.startsWith("fa")) {
-    const className = effective.includes(" ") ? effective : `fas ${effective}`;
+  const resolved = resolveChromeOsAppIcon(appId, effective);
+  if (typeof resolved === "string" && resolved.startsWith("fa")) {
+    const className = resolved.includes(" ") ? resolved : `fas ${resolved}`;
     wrapper.append(createElement("i", { className }));
   } else {
     wrapper.append(
       createElement("img", {
-        attributes: { src: resolveIconUrl(effective), alt: "" },
+        attributes: { src: resolved, alt: "" },
       }),
     );
   }
@@ -56,7 +56,7 @@ function createShelfAppButton(className, attributes, icon, title) {
     attributes: { ...attributes, type: "button", title, "aria-label": title },
   });
   button.append(
-    createShelfIcon(icon),
+    createShelfIcon(attributes["data-app-id"], icon),
     createElement("span", { className: "shelf-running-dot" }),
   );
   return button;

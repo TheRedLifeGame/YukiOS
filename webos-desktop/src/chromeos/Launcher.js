@@ -1,5 +1,5 @@
 import { APP_DESCRIPTIONS, descriptionMap } from "../games/gameDescriptions.js";
-import { resolveIconUrl } from "../shared/assetResolver.js";
+import { resolveIconUrl, resolvePapirusUrl } from "../shared/assetResolver.js";
 import { getAppRegistry } from "../appRegistry.js";
 import {
   SETTINGS_CATEGORIES,
@@ -18,6 +18,12 @@ const FEATURED_APPS = [
   "browserApp", "explorerApp", "settingsApp", CHROMEOS_GAME_LIBRARY_ID, "terminalApp",
 ];
 const LIBRARY_SEARCH_TERMS = "Yuki Steam game games game library arcade";
+
+export function resolveChromeOsAppIcon(appId, icon) {
+  if (appId === "explorerApp") return resolvePapirusUrl("papirus:places/folder-blue");
+  if (appId === "browserApp") return resolveIconUrl("static/icons/chrome.webp");
+  return resolveIconUrl(icon);
+}
 
 export class Launcher {
   constructor() {
@@ -80,10 +86,10 @@ export class Launcher {
           </div>
           <div class="launcher-content">
             <section class="launcher-recent" aria-labelledby="launcher-recent-title">
-              <h2 id="launcher-recent-title" class="launcher-section-title">Suggested apps</h2>
+              <h2 id="launcher-recent-title" class="launcher-section-title launcher-sr-only">Suggested apps</h2>
               <div class="launcher-recent-grid"></div>
             </section>
-            <h2 id="launcher-grid-title" class="launcher-section-title">All apps</h2>
+            <h2 id="launcher-grid-title" class="launcher-section-title launcher-sr-only">All apps</h2>
             <div class="launcher-grid" aria-labelledby="launcher-grid-title"></div>
           </div>
         </div>
@@ -211,6 +217,7 @@ export class Launcher {
   renderApps(query) {
     this.gridContainer.replaceChildren();
     this.content.scrollTop = 0;
+    this.el.classList.toggle("is-searching", Boolean(query));
     this.gridHeading.textContent = query ? "Search results" : "All apps";
 
     const appRegistry = getAppRegistry();
@@ -325,7 +332,7 @@ export class Launcher {
     const rawIcon = typeof appData.icon === "string"
       ? appData.icon
       : "papirus:actions/bookmark-new";
-    const iconValue = resolveIconUrl(rawIcon);
+    const iconValue = resolveChromeOsAppIcon(appId, rawIcon);
     const iconEl = createElement("span", {
       className: "launcher-app-icon",
       attributes: { "aria-hidden": "true" },

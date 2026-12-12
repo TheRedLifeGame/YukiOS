@@ -232,7 +232,7 @@ export class ChromeOsQuickSettings {
     this.panelVisible ? this.closePanel() : this.openPanel();
   }
 
-  async openPanel() {
+  openPanel() {
     if (this.panelVisible) return;
     this.closeCalendarPopup();
 
@@ -240,7 +240,7 @@ export class ChromeOsQuickSettings {
     if (existing) existing.remove();
 
     const panel = createElement("div", { id: "chromeos-quick-settings" });
-    panel.innerHTML = await this.buildPanelHTML();
+    panel.innerHTML = this.buildPanelHTML();
     if (!this.el || this.panelVisible) return;
     document.body.appendChild(panel);
     const pinBtn = createTrayPinButton();
@@ -292,32 +292,25 @@ export class ChromeOsQuickSettings {
     }
   }
 
-  async buildPanelHTML() {
+  buildPanelHTML() {
     const mixer = audioMixer();
-    const volume = Math.round((mixer.masterVolume || 1) * 100);
-    const brightness =
-      parseInt(os.storage.get(StorageKeys.brightness), 10) || 100;
+    const volume = Math.round((mixer.masterVolume ?? 1) * 100);
+    const savedBrightness = parseInt(os.storage.get(StorageKeys.brightness), 10);
+    const brightness = Number.isFinite(savedBrightness) ? savedBrightness : 100;
     const dnd = os.notify.getDoNotDisturb();
+    const online = navigator.onLine;
     const footerText = batteryService.getFooterText();
     const trayItems = this.getTrayItems();
-    let chaosActive = false;
-    try {
-      const physics = await import("../shared/desktopPhysics.js");
-      chaosActive = physics.isPhysicsChaosActive();
-    } catch {}
 
     return `
       <div class="chromeos-qs">
         <div class="chromeos-qs-main">
-          <button class="chromeos-qs-wide" style="color:white;" data-tile="network"><span class="chromeos-qs-wide-icon"><i class="fas fa-wifi"></i></span><span class="chromeos-qs-wide-texts"><span class="chromeos-qs-wide-title">Wi-Fi</span><span class="chromeos-qs-wide-sub">Connected</span></span><span class="chromeos-qs-chevron"><i class="fas fa-chevron-right"></i></span></button>
+          <button type="button" class="chromeos-qs-wide${online ? " on" : ""}" data-tile="network"><span class="chromeos-qs-wide-icon" aria-hidden="true"><i class="fas fa-wifi"></i></span><span class="chromeos-qs-wide-texts"><span class="chromeos-qs-wide-title">Network</span><span class="chromeos-qs-wide-sub">${online ? "Online" : "Offline"}</span></span><span class="chromeos-qs-chevron" aria-hidden="true"><i class="fas fa-chevron-right"></i></span></button>
+          <button type="button" class="chromeos-qs-wide" data-settings="display"><span class="chromeos-qs-wide-icon" aria-hidden="true"><i class="fas fa-display"></i></span><span class="chromeos-qs-wide-texts"><span class="chromeos-qs-wide-title">Display</span><span class="chromeos-qs-wide-sub">Settings</span></span><span class="chromeos-qs-chevron" aria-hidden="true"><i class="fas fa-chevron-right"></i></span></button>
           <div class="chromeos-qs-squares">
-            <button class="chromeos-qs-square" style="color:white;" data-action="screenshot" title="Screen capture"><i class="fas fa-camera"></i><span>Screen capture</span></button>
-            <button class="chromeos-qs-square${dnd ? " on" : ""}" style="color:white;" data-tile="dnd" title="Do Not Disturb"><i style="transform:rotate(-45deg);"class="fas fa-ban"></i><span>Do Not Disturb</span></button>
-            <button class="chromeos-qs-square${chaosActive ? " on" : ""}" style="color:white;" data-tile="chaos" title="Chaos"><i class="fas fa-burst"></i><span>Chaos</span></button>
+            <button type="button" class="chromeos-qs-square" data-action="screenshot"><i class="fas fa-camera" aria-hidden="true"></i><span>Screen capture</span></button>
+            <button type="button" class="chromeos-qs-square${dnd ? " on" : ""}" data-tile="dnd" aria-pressed="${Boolean(dnd)}"><i class="fas fa-circle-minus" aria-hidden="true"></i><span>Do not disturb</span></button>
           </div>
-          <button class="chromeos-qs-wide" data-tile="bluetooth"><span class="chromeos-qs-wide-icon"><i class="fa-brands fa-bluetooth"></i></span><span class="chromeos-qs-wide-texts"><span class="chromeos-qs-wide-title">Bluetooth</span><span class="chromeos-qs-wide-sub" data-sub="bluetooth">Off</span></span><span class="chromeos-qs-chevron"><i class="fas fa-chevron-right"></i></span></button>
-          <button class="chromeos-qs-wide" data-tile="cast"><span class="chromeos-qs-wide-icon"><i class="fas fa-tv"></i></span><span class="chromeos-qs-wide-texts"><span class="chromeos-qs-wide-title">Cast screen</span><span class="chromeos-qs-wide-sub">Devices available</span></span><span class="chromeos-qs-chevron"><i class="fas fa-chevron-right"></i></span></button>
-          <button class="chromeos-qs-focus" data-tile="focus"><i class="fas fa-bullseye"></i><span>Focus</span><span class="chromeos-qs-chevron"><i class="fas fa-chevron-right"></i></span></button>
           <div class="chromeos-qs-trayflow">
             ${trayItems
               .map((item) => {
@@ -343,17 +336,17 @@ export class ChromeOsQuickSettings {
               })
               .join("")}
           </div>
-          <div class="chromeos-qs-slider is-active"><span class="chromeos-qs-slider-icon" data-mute-toggle="volume" title="Mute"><i class="fas fa-volume-up"></i></span>${renderRangeSlider("qsVolume", 1, 100, 5, Math.max(1, volume))}<button class="chromeos-qs-slider-chevron" data-settings="sound" title="Sound settings"><i class="fas fa-chevron-down"></i></button></div>
-          <div class="chromeos-qs-slider"><span class="chromeos-qs-slider-icon"><i class="fas fa-sun"></i></span>${renderRangeSlider("qsBrightness", 0, 100, 5, brightness)}<button class="chromeos-qs-slider-chevron" data-settings="display" title="Display settings"><i class="fas fa-chevron-down"></i></button></div>
+          <div class="chromeos-qs-slider is-active"><button type="button" class="chromeos-qs-slider-icon" data-mute-toggle="volume" aria-label="Mute audio"><i class="fas fa-volume-up" aria-hidden="true"></i></button>${renderRangeSlider("qsVolume", 1, 100, 5, Math.max(1, volume))}<button type="button" class="chromeos-qs-slider-chevron" data-settings="sound" aria-label="Sound settings"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>
+          <div class="chromeos-qs-slider"><span class="chromeos-qs-slider-icon" aria-hidden="true"><i class="fas fa-sun"></i></span>${renderRangeSlider("qsBrightness", 0, 100, 5, brightness)}<button type="button" class="chromeos-qs-slider-chevron" data-settings="display" aria-label="Display settings"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>
         </div>
         <div class="chromeos-qs-footer">
           <div class="chromeos-qs-footer-left">
-            <button class="chromeos-qs-boot-btn" data-power="shutdown" title="Shut down"><i class="fas fa-power-off"></i><span class="chromeos-qs-chevron"><i class="fas fa-chevron-right"></i></span></button>
-            <button style="width:70px; border-radius:20px;"class="chromeos-qs-boot-btn" data-power="signout" title="Sign out"><span class="shelf-ball-text">Sign out</span></button>
+            <button type="button" class="chromeos-qs-boot-btn" data-power="reload" aria-label="Restart YukiOS"><i class="fas fa-power-off" aria-hidden="true"></i></button>
+            <button type="button" class="chromeos-qs-boot-btn chromeos-qs-signout-btn" data-power="signout">Sign out</button>
           </div>
           <div class="chromeos-qs-footer-right">
             <span class="chromeos-qs-battery-text">${footerText}</span>
-            <button class="chromeos-qs-boot-btn" data-power="settings" title="Settings"><i class="fas fa-cog"></i></button>
+            <button type="button" class="chromeos-qs-boot-btn" data-power="settings" aria-label="Settings"><i class="fas fa-cog" aria-hidden="true"></i></button>
           </div>
         </div>
       </div>
@@ -448,6 +441,8 @@ export class ChromeOsQuickSettings {
         const mixer = audioMixer();
         const muted = mixer.muted || value <= 5;
         volumeRow.classList.toggle("is-muted", muted);
+        const muteButton = $('[data-mute-toggle="volume"]', volumeRow);
+        muteButton?.setAttribute("aria-label", muted ? "Unmute audio" : "Mute audio");
       };
       volumeSlider.addEventListener("input", () => {
         const mixer = audioMixer();
@@ -507,16 +502,6 @@ export class ChromeOsQuickSettings {
       });
     });
 
-    panel.querySelectorAll("button .chromeos-qs-chevron").forEach((chev) => {
-      chev.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const dest = this.settingsDestForButton(chev.closest("button"));
-        if (!dest) return;
-        this.closePanel();
-        launchSettingsPane(dest.pane, dest.target);
-      });
-    });
-
     panel.querySelectorAll(".chromeos-qs-boot-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.handlePowerAction(btn.dataset.power);
@@ -524,18 +509,7 @@ export class ChromeOsQuickSettings {
     });
   }
 
-  settingsDestForButton(btn) {
-    if (!btn) return null;
-    if (btn.dataset.tile === "network") return { pane: "pane-network" };
-    if (btn.dataset.tile === "bluetooth") return { pane: "pane-network" };
-    if (btn.dataset.tile === "cast")
-      return { pane: "pane-appearance", target: "sc-display" };
-    if (btn.dataset.tile === "focus") return { pane: "pane-notifications" };
-    if (btn.dataset.power === "shutdown") return { pane: "pane-system" };
-    return null;
-  }
-
-  async handleTile(btn) {
+  handleTile(btn) {
     const id = btn.dataset.tile;
     if (id === "network") {
       this.closePanel();
@@ -543,26 +517,9 @@ export class ChromeOsQuickSettings {
       return;
     }
     if (id === "dnd") {
-      btn.classList.toggle("on");
-      os.notify.setDoNotDisturb(btn.classList.contains("on"));
-      return;
-    }
-    if (id === "bluetooth") {
-      btn.classList.toggle("on");
-      const enabled = btn.classList.contains("on");
-      const sub = btn.querySelector('[data-sub="bluetooth"]');
-      if (sub) sub.textContent = enabled ? "On" : "Off";
-      return;
-    }
-    if (id === "chaos") {
-      const physics = await import("../shared/desktopPhysics.js");
-      physics.togglePhysicsChaos();
-      btn.classList.toggle("on", physics.isPhysicsChaosActive());
-      return;
-    }
-    if (id === "cast" || id === "focus") {
-      btn.classList.toggle("on");
-      return;
+      const enabled = btn.classList.toggle("on");
+      btn.setAttribute("aria-pressed", String(enabled));
+      os.notify.setDoNotDisturb(enabled);
     }
   }
 
@@ -609,7 +566,7 @@ export class ChromeOsQuickSettings {
       case "restart":
         sessionManager?.restart?.();
         break;
-      case "shutdown":
+      case "reload":
         location.reload();
         break;
     }

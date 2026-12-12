@@ -1,0 +1,14 @@
+{
+  "date": "December 12, 2026",
+  "label": "ChromeOS Layout",
+  "sections": [
+    {
+      "icon": "fas fa-desktop",
+      "title": "ChromeOS Layout",
+      "items": [
+        ["fas fa-search", "Launcher", "Match Chromebook launcher dimensions and show searches as compact lists."],
+        ["fas fa-sliders", "Quick Settings", "Find working controls in a compact Chromebook style panel."]
+      ]
+    }
+  ]
+}
