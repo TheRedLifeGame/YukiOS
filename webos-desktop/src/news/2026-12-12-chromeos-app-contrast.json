@@ -1,0 +1,14 @@
+{
+  "date": "December 12, 2026",
+  "label": "ChromeOS App Contrast",
+  "sections": [
+    {
+      "icon": "fas fa-sun",
+      "title": "ChromeOS App Contrast",
+      "items": [
+        ["fas fa-window-maximize", "Light Apps", "Use light colors in app windows and return to your theme when leaving ChromeOS."],
+        ["fas fa-icons", "Readable Icons", "Keep launcher and shelf icons visible, even when an image fails to load."]
+      ]
+    }
+  ]
+}

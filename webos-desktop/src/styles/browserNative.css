@@ -58,6 +58,58 @@
   margin: 0;
   padding: 0;
 }
+
+html.chromeos-mode[data-theme="light"] .browser-native-root {
+  --surface: #fff;
+  --surface-hover: #e1eaf8;
+  --surface-active: #d5e3f8;
+  --surface-glass: #f1f5fb;
+  --border: #c4cedf;
+  --border-light: #d5deec;
+  --border-glow: transparent;
+  --text: #202124;
+  --text-muted: #435163;
+  --text-dim: #526170;
+  --accent: #1959a9;
+  --accent-dim: #23558e;
+  --accent-glow: #dbe8fb;
+  --brand: #1959a9;
+  --brand-dim: #dbe8fb;
+  --success: #166534;
+  --warning: #8a4b00;
+  --error: #a12020;
+  --info: #1959a9;
+  --shadow-sm: 0 1px 3px rgba(32, 46, 64, 0.16);
+  --shadow-md: 0 4px 16px rgba(32, 46, 64, 0.20);
+  --shadow-lg: 0 8px 32px rgba(32, 46, 64, 0.22);
+  --shadow-xl: 0 20px 60px rgba(32, 46, 64, 0.24);
+}
+
+html.chromeos-mode[data-theme="light"] .browser-native-root * {
+  scrollbar-color: #8697ad transparent;
+}
+
+html.chromeos-mode[data-theme="light"]
+  .browser-native-root .local-text-view
+  :is(.tok-key, .tok-kw, .tok-tag, .tok-at, .tok-sel, .tok-md-head) {
+  color: var(--brand);
+}
+
+html.chromeos-mode[data-theme="light"]
+  .browser-native-root .local-text-view :is(.tok-str, .tok-md-code) {
+  color: var(--success);
+}
+
+html.chromeos-mode[data-theme="light"]
+  .browser-native-root .local-text-view
+  :is(.tok-num, .tok-bool, .tok-prop, .tok-md-bold, .tok-md-em) {
+  color: var(--text);
+}
+
+html.chromeos-mode[data-theme="light"]
+  .browser-native-root .local-text-view :is(.tok-cmt, .tok-ent) {
+  color: var(--text-muted);
+}
 .browser-native-root ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

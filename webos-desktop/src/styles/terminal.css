@@ -23,6 +23,35 @@ html[data-theme] .terminal-content ::selection {
   color: #ffffff;
 }
 
+html.chromeos-mode[data-theme="light"] [id^="terminal-win"],
+html.chromeos-mode[data-theme="light"] [id^="terminal-win"] .terminal-content {
+  background: var(--bg-primary) !important;
+}
+
+html.chromeos-mode[data-theme="light"] .terminal-content :is(.prompt-user, .prompt-host, .prompt-dollar) {
+  color: #166534;
+}
+
+html.chromeos-mode[data-theme="light"] .terminal-content ::selection {
+  color: var(--text-primary);
+  background: var(--brand-dim);
+}
+
+html.chromeos-mode[data-theme="light"] .terminal-tabs {
+  background: var(--bg-secondary);
+  border-color: var(--border);
+}
+
+html.chromeos-mode[data-theme="light"] .terminal-tabs :is(.terminal-tab, .terminal-tab-add) {
+  color: var(--text-secondary);
+}
+
+html.chromeos-mode[data-theme="light"]
+  .terminal-tabs :is(.terminal-tab:hover, .terminal-tab.active, .terminal-tab-add:hover) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
 .terminal-output {
   flex-shrink: 0;
   white-space: pre;

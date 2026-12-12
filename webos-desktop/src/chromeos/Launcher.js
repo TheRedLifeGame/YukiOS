@@ -1,5 +1,5 @@
 import { APP_DESCRIPTIONS, descriptionMap } from "../games/gameDescriptions.js";
-import { resolveIconUrl, resolvePapirusUrl } from "../shared/assetResolver.js";
+import { createChromeOsAppIcon } from "./appIcon.js";
 import { getAppRegistry } from "../appRegistry.js";
 import {
   SETTINGS_CATEGORIES,
@@ -20,12 +20,6 @@ import {
 
 const SEARCH_DEBOUNCE = 150;
 const LIBRARY_SEARCH_TERMS = "Yuki Steam game games game library arcade";
-
-export function resolveChromeOsAppIcon(appId, icon) {
-  if (appId === "explorerApp") return resolvePapirusUrl("papirus:places/folder-blue");
-  if (appId === "browserApp") return resolveIconUrl("static/icons/chrome.webp");
-  return resolveIconUrl(icon);
-}
 
 export class Launcher {
   constructor() {
@@ -307,20 +301,11 @@ export class Launcher {
     const rawIcon = typeof appData.icon === "string"
       ? appData.icon
       : "papirus:actions/bookmark-new";
-    const iconValue = resolveChromeOsAppIcon(appId, rawIcon);
     const iconEl = createElement("span", {
       className: "launcher-app-icon",
       attributes: { "aria-hidden": "true" },
     });
-    if (/^fa(?:[a-z]*\s|-)/.test(iconValue)) {
-      iconEl.appendChild(createElement("i", { className: iconValue }));
-    } else {
-      const img = createElement("img", {
-        className: rawIcon.startsWith("papirus:") ? "papirus-icon papirus-icon--32" : "",
-        attributes: { src: iconValue, alt: "", loading: "lazy" },
-      });
-      iconEl.appendChild(img);
-    }
+    iconEl.append(createChromeOsAppIcon(appId, rawIcon, { lazy: true }));
     item.appendChild(iconEl);
 
     const label = createElement("span", { className: "launcher-app-label" });

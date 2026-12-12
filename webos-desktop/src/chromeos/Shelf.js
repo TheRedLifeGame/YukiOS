@@ -5,7 +5,8 @@ import { modeManager, MODES } from "../modeManager.js";
 import { BusEvents } from "../core/EventBus.js";
 import { showStartStyleMenu } from "../shared/contextMenu.js";
 import { toggleDesktopFullscreen } from "../desktopui/startFullscreen.js";
-import { getLauncher, initLauncher, destroyLauncher, resolveChromeOsAppIcon } from "./Launcher.js";
+import { getLauncher, initLauncher, destroyLauncher } from "./Launcher.js";
+import { createChromeOsAppIcon } from "./appIcon.js";
 import { CHROMEOS_GAME_LIBRARY_ID, getChromeOsAppName, isChromeOsGame } from "./appVisibility.js";
 import { getAppRegistry } from "../appRegistry.js";
 import { ChromeOsQuickSettings } from "./quickSettings.js";
@@ -36,17 +37,7 @@ function createShelfIcon(appId, icon) {
     attributes: { "aria-hidden": "true" },
   });
   const effective = getEffectiveIcon(icon || "papirus:apps/application-default-icon");
-  const resolved = resolveChromeOsAppIcon(appId, effective);
-  if (typeof resolved === "string" && resolved.startsWith("fa")) {
-    const className = resolved.includes(" ") ? resolved : `fas ${resolved}`;
-    wrapper.append(createElement("i", { className }));
-  } else {
-    wrapper.append(
-      createElement("img", {
-        attributes: { src: resolved, alt: "" },
-      }),
-    );
-  }
+  wrapper.append(createChromeOsAppIcon(appId, effective));
   return wrapper;
 }
 

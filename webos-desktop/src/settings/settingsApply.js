@@ -6,7 +6,7 @@ import { $, $$, createElement } from "../shared/domUtils.js";
 import { applyResolution as applyResolutionTransform } from "../resolution/resolutionManager.js";
 import { animateThemeChange } from "./themeTransition.js";
 import { initThemeEffects } from "../shared/themeEffects.js";
-import { os, StorageKeys, BusEvents } from "../framework.js";
+import { os, StorageKeys, BusEvents, MODES } from "../framework.js";
 const desktop = $("#desktop");
 
 const LIGHT_THEMES = new Set([
@@ -31,9 +31,12 @@ const LIGHT_THEMES = new Set([
 ]);
 
 export function applyTheme(theme, getCustomColors) {
+  const chromeOsLight = os.modes.isActive(MODES.CHROME_OS);
   const prefersDark =
     window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
-  const effective = theme === "auto" ? (prefersDark ? "dark" : "light") : theme;
+  const effective = chromeOsLight
+    ? "light"
+    : theme === "auto" ? (prefersDark ? "dark" : "light") : theme;
   animateThemeChange(() => {
     document.documentElement.setAttribute("data-theme", effective);
     document.documentElement.setAttribute(
@@ -61,7 +64,7 @@ export function applyTheme(theme, getCustomColors) {
         customCSS += `:root[data-theme], :root[n] { --${varName}: ${value}; }\n`;
       });
     }
-    const customColors = getCustomColors();
+    const customColors = chromeOsLight ? null : getCustomColors();
     if (customColors) {
       Object.entries(customColors).forEach(([varName, value]) => {
         customCSS += `:root[data-theme], :root[n] { --${varName}: ${value}; }\n`;

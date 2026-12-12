@@ -390,6 +390,17 @@ export class SettingsApp extends BaseApp {
     }, 0);
 
     this.registerWin11ModeListener();
+    this.registerChromeOsThemeListener();
+  }
+
+  registerChromeOsThemeListener() {
+    if (this.chromeOsThemeListener) return;
+    this.chromeOsThemeListener = ({ id }) => {
+      if (id !== MODES.CHROME_OS) return;
+      applyTheme(os.storage.get(StorageKeys.theme) || "dark", () => this.getCustomColors());
+    };
+    os.events.on(BusEvents.MODE_ENTERED, this.chromeOsThemeListener);
+    os.events.on(BusEvents.MODE_EXITED, this.chromeOsThemeListener);
   }
 
   registerWin11ModeListener() {

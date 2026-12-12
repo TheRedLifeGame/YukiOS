@@ -15,6 +15,7 @@
 }
 
 html.chromeos-mode {
+  color-scheme: light;
   --chromeos-shelf-size: 56px;
   --chromeos-launcher-width: 544px;
   --chromeos-panel: #f0f4f9;
@@ -28,6 +29,38 @@ html.chromeos-mode {
   --chromeos-accent-fg: #001d35;
   --chromeos-divider: color-mix(in srgb, var(--chromeos-fg) 12%, transparent);
   --chromeos-font: "ChromeOS Roboto", Roboto, "Segoe UI", Arial, sans-serif;
+}
+
+html.chromeos-mode[data-theme="light"] {
+  --bg-base: #e8eef6;
+  --bg-elev-1: #fff;
+  --bg-elev-2: var(--chromeos-panel);
+  --bg-elev-3: var(--chromeos-tile);
+  --bg-primary: var(--bg-elev-1);
+  --bg-secondary: var(--bg-elev-2);
+  --surface-solid: var(--bg-elev-1);
+  --surface-1: var(--bg-elev-1);
+  --surface-2: var(--bg-elev-2);
+  --surface-3: var(--bg-elev-3);
+  --surface-hover: var(--chromeos-hover);
+  --text-primary: var(--chromeos-fg);
+  --text-secondary: #394554;
+  --text-muted: #526170;
+  --text-color: var(--text-primary);
+  --tx1: var(--text-primary);
+  --tx2: var(--text-secondary);
+  --brand: #1959a9;
+  --brand-hover: #12478a;
+  --brand-dark: #0c3974;
+  --brand-dim: #dbe8fb;
+  --border: var(--chromeos-divider);
+  --border-strong: color-mix(in srgb, var(--text-primary) 24%, transparent);
+  --glass-strong: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  --card-bg: var(--bg-elev-2);
+  --menu-bg: var(--bg-elev-1);
+  --shell-bg-tp: var(--chromeos-elevated);
+  --window-bg: #f8fafd;
+  --window-header-bg: var(--chromeos-tile);
 }
 
 @media (min-width: 1200px) {
@@ -527,7 +560,41 @@ html.chromeos-mode:has(#chromeos-shelf:is(.shelf-pos-left, .shelf-pos-right))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--chromeos-fg);
+}
+
+#chromeos-launcher .launcher-search-wrapper:focus-within,
+#chromeos-launcher .launcher-app-item:focus-visible,
+#chromeos-shelf button:focus-visible,
+#chromeos-quick-settings button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+html.chromeos-mode :is(.shelf-item-icon, .launcher-app-icon) .chromeos-app-icon--mono {
+  filter: brightness(0);
+  opacity: 0.83;
+}
+
+html.chromeos-mode :is(.shelf-item-icon, .launcher-app-icon) .chromeos-app-icon--glyph {
+  color: var(--chromeos-fg);
+  font-size: 26px;
+}
+
+.chromeos-app-icon--fallback {
+  display: grid;
+  place-items: center;
+  width: 75%;
+  height: 75%;
+  border-radius: 25%;
+  background: var(--chromeos-tile);
+  color: var(--chromeos-fg);
+}
+
+.chromeos-app-icon--fallback svg {
+  max-width: 70%;
+  max-height: 70%;
 }
 
 #chromeos-launcher .launcher-empty {
