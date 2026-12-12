@@ -6,7 +6,6 @@ import {
   closeCalendarPopup,
   isCalendarPinned,
 } from "../apps/calendar.js";
-import { getTrayPosition } from "../tray/tray.js";
 import { audioMixer } from "../audioMixer.js";
 import { launchSettingsPane } from "../settings/settingsNav.js";
 import {
@@ -19,7 +18,6 @@ import { BusEvents } from "../core/EventBus.js";
 import { trayManager } from "../tray/tray.js";
 import { callIfFunction } from "../shared/functionUtils.js";
 import { createTrayPinButton, setTrayPinState } from "../shared/trayPin.js";
-import { downloadPage } from "../utils/utils.js";
 import { toggleStylusMenu } from "./stylusMenu.js";
 import { batteryService } from "../services/batteryService.js";
 
@@ -84,8 +82,14 @@ export class ChromeOsQuickSettings {
     if (!rightSection) return;
 
     this.el = createElement("div", { className: "shelf-status" });
-    this.clockEl = createElement("div", { className: "shelf-status-clock" });
-    this.dateEl = createElement("div", { className: "shelf-status-date" });
+    this.clockEl = createElement("button", {
+      className: "shelf-status-clock",
+      attributes: { type: "button", "aria-label": "Quick Settings", "aria-expanded": "false" },
+    });
+    this.dateEl = createElement("button", {
+      className: "shelf-status-date",
+      attributes: { type: "button", "aria-label": "Calendar" },
+    });
     this.iconsEl = createElement("div", { className: "shelf-status-icons" });
     this.el.appendChild(this.clockEl);
     this.el.appendChild(this.iconsEl);
@@ -117,33 +121,25 @@ export class ChromeOsQuickSettings {
 
     this.clockEl.addEventListener("click", (e) => {
       e.stopPropagation();
-      this.toggleCalendar();
+      this.toggle();
     });
     this.iconsEl.addEventListener("click", (e) => {
       e.stopPropagation();
       this.toggle();
     });
 
-    const downloadBall = createElement("div", {
-      className: "shelf-status-ball",
-    });
-    downloadBall.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
-    downloadBall.title = "Download YukiOS";
-    downloadBall.addEventListener("click", () => {
-      downloadPage((msg) => os.notify.send("Download Page", msg));
-    });
-    rightSection.appendChild(downloadBall);
-    const usBall = createElement("div", { className: "shelf-status-ball" });
-    usBall.innerHTML = `<span class="shelf-ball-text">US</span>`;
-    rightSection.appendChild(usBall);
-    const penBall = createElement("div", { className: "shelf-status-ball" });
-    penBall.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
-    penBall.title = "Stylus Menu";
-    penBall.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleStylusMenu();
-    });
-    rightSection.appendChild(penBall);
+    if (window.matchMedia("(any-pointer: coarse)").matches) {
+      const penBall = createElement("button", {
+        className: "shelf-status-ball",
+        attributes: { type: "button", title: "Stylus Menu", "aria-label": "Stylus Menu" },
+      });
+      penBall.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
+      penBall.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleStylusMenu();
+      });
+      rightSection.appendChild(penBall);
+    }
     rightSection.appendChild(this.dateEl);
     rightSection.appendChild(this.el);
     this.updateClock();
@@ -245,6 +241,7 @@ export class ChromeOsQuickSettings {
 
     const panel = createElement("div", { id: "chromeos-quick-settings" });
     panel.innerHTML = await this.buildPanelHTML();
+    if (!this.el || this.panelVisible) return;
     document.body.appendChild(panel);
     const pinBtn = createTrayPinButton();
     pinBtn.classList.add("tray-pin-btn--corner");
@@ -255,17 +252,10 @@ export class ChromeOsQuickSettings {
     panel.appendChild(pinBtn);
     setTrayPinState(panel, pinBtn, this.pinned);
 
-    const pos = getTrayPosition();
-    if (pos) {
-      panel.style.left = pos.left;
-      if (pos.right) panel.style.right = pos.right;
-      if (pos.top) panel.style.top = pos.top;
-      if (pos.bottom) panel.style.bottom = pos.bottom;
-    }
     panel.style.display = "block";
 
     this.panelVisible = true;
-    if (this.dateEl) this.dateEl.classList.add("selected");
+    this.clockEl?.setAttribute("aria-expanded", "true");
     this.bindPanel(panel);
     document.addEventListener("click", this.boundOutside);
   }
@@ -279,7 +269,7 @@ export class ChromeOsQuickSettings {
       });
     }
     this.panelVisible = false;
-    if (this.dateEl) this.dateEl.classList.remove("selected");
+    this.clockEl?.setAttribute("aria-expanded", "false");
     document.removeEventListener("click", this.boundOutside);
   }
 

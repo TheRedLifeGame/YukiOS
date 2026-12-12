@@ -1,0 +1,14 @@
+{
+  "date": "December 12, 2026",
+  "label": "ChromeOS Desktop",
+  "sections": [
+    {
+      "icon": "fas fa-desktop",
+      "title": "ChromeOS Desktop",
+      "items": [
+        ["fas fa-search", "Launcher and Shelf", "Open apps from a cleaner launcher and a simplified shelf."],
+        ["fas fa-gamepad", "YukiSteam Library", "Find individual games in YukiSteam instead of the ChromeOS launcher."]
+      ]
+    }
+  ]
+}

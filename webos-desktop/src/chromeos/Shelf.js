@@ -5,35 +5,69 @@ import { modeManager, MODES } from "../modeManager.js";
 import { BusEvents } from "../core/EventBus.js";
 import { resolveIconUrl } from "../shared/assetResolver.js";
 import { showStartStyleMenu } from "../shared/contextMenu.js";
+import { toggleDesktopFullscreen } from "../desktopui/startFullscreen.js";
 import { getLauncher, initLauncher, destroyLauncher } from "./Launcher.js";
+import { CHROMEOS_GAME_LIBRARY_ID, isChromeOsGame } from "./appVisibility.js";
 import { getAppRegistry } from "../appRegistry.js";
 import { ChromeOsQuickSettings } from "./quickSettings.js";
 import { getEffectiveIcon } from "../shared/iconPack.js";
 
 const DEFAULT_SHELF_APPS = [
+  { appId: "browserApp", title: "Browser", icon: "static/icons/chrome.webp" },
   {
     appId: "explorerApp",
     title: "Files",
     icon: "static/icons/explorerwin11.png",
-  },
-  { appId: "browserApp", title: "Browser", icon: "static/icons/chrome.webp" },
-  {
-    appId: "terminalApp",
-    title: "Terminal",
-    icon: "static/icons/terminal.webp",
   },
   {
     appId: "settingsApp",
     title: "Settings",
     icon: "papirus:actions/configure",
   },
+  {
+    appId: CHROMEOS_GAME_LIBRARY_ID,
+    title: "YukiSteam",
+    icon: "papirus:apps/steam",
+  },
 ];
+
+function createShelfIcon(icon) {
+  const wrapper = createElement("span", {
+    className: "shelf-item-icon",
+    attributes: { "aria-hidden": "true" },
+  });
+  const effective = getEffectiveIcon(icon || "papirus:apps/application-default-icon");
+  if (typeof effective === "string" && effective.startsWith("fa")) {
+    const className = effective.includes(" ") ? effective : `fas ${effective}`;
+    wrapper.append(createElement("i", { className }));
+  } else {
+    wrapper.append(
+      createElement("img", {
+        attributes: { src: resolveIconUrl(effective), alt: "" },
+      }),
+    );
+  }
+  return wrapper;
+}
+
+function createShelfAppButton(className, attributes, icon, title) {
+  const button = createElement("button", {
+    className,
+    attributes: { ...attributes, type: "button", title, "aria-label": title },
+  });
+  button.append(
+    createShelfIcon(icon),
+    createElement("span", { className: "shelf-running-dot" }),
+  );
+  return button;
+}
 
 export class Shelf {
   constructor(wm) {
     this.wm = wm;
     this.el = null;
     this.runningItems = new Map();
+    this.activeWinId = null;
     this.pinnedItems = [];
     this.quickSettings = null;
 
@@ -47,6 +81,10 @@ export class Shelf {
     if (this.el) return;
     this.loadPinnedItems();
     this.createDOM();
+    for (const [winId, { iconValue, title }] of this.wm.openWindows) {
+      if (iconValue) this.addRunningItem(winId, iconValue, title);
+    }
+    this.updateActiveState(document.activeElement?.closest(".window")?.id);
     initLauncher();
     getLauncher().setShelf(this);
     this.quickSettings = new ChromeOsQuickSettings(this);
@@ -72,6 +110,7 @@ export class Shelf {
     this.el.remove();
     this.el = null;
     this.runningItems.clear();
+    this.activeWinId = null;
     this.pinnedItems = [];
   }
 
@@ -101,14 +140,17 @@ export class Shelf {
 
     this.launcherBtn = createElement("button", {
       className: "shelf-launcher-btn",
-      attributes: { title: "Launcher" },
+      attributes: {
+        type: "button",
+        title: "Launcher",
+        "aria-label": "Launcher",
+        "aria-controls": "chromeos-launcher",
+        "aria-expanded": "false",
+      },
     });
-    const launcherEffective = getEffectiveIcon("papirus:actions/draw-circle");
-    this.launcherBtn.innerHTML =
-      typeof launcherEffective === "string" &&
-      launcherEffective.startsWith("papirus:")
-        ? `<img src="${resolveIconUrl(launcherEffective)}" class="papirus-icon papirus-icon--16" alt="" />`
-        : `<i class="${launcherEffective}"></i>`;
+    this.launcherBtn.append(
+      createElement("span", { className: "shelf-launcher-glyph" }),
+    );
     leftSection.appendChild(this.launcherBtn);
 
     this.appsContainer = createElement("div", { className: "shelf-apps" });
@@ -125,6 +167,13 @@ export class Shelf {
         this.toggleLauncher();
       }
     });
+    this.el.addEventListener("contextmenu", (event) => {
+      if (event.defaultPrevented || event.target.closest(".shelf-right")) return;
+      event.preventDefault();
+      showStartStyleMenu(event, (addMenuItem) => {
+        addMenuItem("Fullscreen", toggleDesktopFullscreen, "fa-expand");
+      });
+    });
   }
 
   toggleLauncher() {
@@ -133,15 +182,20 @@ export class Shelf {
 
   loadPinnedItems() {
     const saved = os.storage.get(StorageKeys.chromeOsShelfPinnedItems);
-    if (saved && Array.isArray(saved) && saved.length) {
-      this.pinnedItems = saved.map((a) => ({ ...a }));
+    if (Array.isArray(saved)) {
+      this.pinnedItems = saved
+        .filter((item) => typeof item?.appId === "string")
+        .map(({ appId, title, icon }) => ({ appId, title, icon }));
     } else {
       this.pinnedItems = DEFAULT_SHELF_APPS.map((a) => ({ ...a }));
     }
   }
 
   savePinnedItems() {
-    os.storage.set(StorageKeys.chromeOsShelfPinnedItems, this.pinnedItems);
+    os.storage.set(
+      StorageKeys.chromeOsShelfPinnedItems,
+      this.pinnedItems.map(({ appId, title, icon }) => ({ appId, title, icon })),
+    );
   }
 
   isPinned(appId) {
@@ -149,7 +203,7 @@ export class Shelf {
   }
 
   pinApp(appId, title, icon) {
-    if (this.isPinned(appId)) return;
+    if (this.isPinned(appId) || isChromeOsGame(appId)) return;
     this.pinnedItems.push({ appId, title, icon });
     this.savePinnedItems();
     this.renderPinnedItems();
@@ -165,44 +219,50 @@ export class Shelf {
 
   findRunningWindow(appId) {
     for (const [winId, entry] of this.runningItems) {
-      const win = $(`#${winId}`);
-      if (win && win.dataset?.appId === appId) return win;
+      if (entry.appId !== appId) continue;
+      const win = $(`#${CSS.escape(winId)}`);
+      if (win) return win;
     }
     return null;
   }
 
+  focusRunningWindow(win) {
+    if (!win) return;
+    if (win.style.display === "none") win.style.display = "";
+    this.wm.bringToFront(win);
+  }
+
+  addRunningGameMenuItems(addMenuItem, addSeparator) {
+    const games = [...this.runningItems].filter(([, entry]) => entry.isGame);
+    if (!games.length) return;
+    addSeparator();
+    for (const [winId, { title }] of games) {
+      addMenuItem(
+        `Resume ${title}`,
+        () => this.focusRunningWindow($(`#${CSS.escape(winId)}`)),
+        "fa-gamepad",
+      );
+    }
+  }
+
   renderPinnedItems() {
-    this.appsContainer.innerHTML = "";
+    const running = [...this.runningItems];
+    this.runningItems.clear();
+    this.appsContainer.replaceChildren();
     this.pinnedItems.forEach((app) => {
-      const effective = getEffectiveIcon(app.icon);
-      const item = createElement("div", {
-        className: "shelf-pinned-item",
-        attributes: { "data-app-id": app.appId },
-      });
-      const iconEl = createElement("div", { className: "shelf-item-icon" });
-      if (typeof effective === "string" && effective.startsWith("papirus:")) {
-        iconEl.innerHTML = `<img src="${resolveIconUrl(effective)}" class="papirus-icon papirus-icon--22" alt="${app.title}" />`;
-      } else if (typeof effective === "string" && effective.startsWith("fa")) {
-        iconEl.innerHTML = `<i class="${effective}"></i>`;
-      } else {
-        const resolved = resolveIconUrl(effective);
-        if (typeof resolved === "string" && resolved.startsWith("http")) {
-          iconEl.innerHTML = `<img src="${resolved}" class="papirus-icon papirus-icon--22" alt="${app.title}" />`;
-        } else if (
-          typeof effective === "string" &&
-          effective.startsWith("fa")
-        ) {
-          iconEl.innerHTML = `<i class="${effective}"></i>`;
-        } else {
-          const img = createElement("img", {
-            attributes: { src: resolved, alt: app.title },
-          });
-          iconEl.appendChild(img);
-        }
-      }
-      item.appendChild(iconEl);
+      if (isChromeOsGame(app.appId, app)) return;
+      const title =
+        app.appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : app.title || app.appId;
+      const item = createShelfAppButton(
+        "shelf-pinned-item",
+        { "data-app-id": app.appId },
+        app.icon,
+        title,
+      );
       item.addEventListener("click", () => {
-        os.app.launch(app.appId).catch(() => {});
+        const win = this.findRunningWindow(app.appId);
+        if (win) this.focusRunningWindow(win);
+        else os.app.launch(app.appId).catch(() => {});
       });
       item.addEventListener("contextmenu", (e) => {
         e.preventDefault();
@@ -255,74 +315,52 @@ export class Shelf {
             },
             "papirus:actions/edit",
           );
+          if (app.appId === CHROMEOS_GAME_LIBRARY_ID) {
+            this.addRunningGameMenuItems(addMenuItem, addSeparator);
+          }
         });
       });
       this.appsContainer.appendChild(item);
       app.el = item;
     });
+    for (const [winId, { icon, title }] of running) {
+      this.addRunningItem(winId, icon, title);
+    }
   }
 
   addRunningItem(winId, icon, title) {
     if (this.runningItems.has(winId)) return;
-    const win = $(`#${winId}`);
-    const appId = win?.dataset?.appId;
-    const pinned = appId
-      ? this.pinnedItems.find((p) => p.appId === appId)
-      : null;
+    const win = $(`#${CSS.escape(winId)}`);
+    const appId = winId === "games-app-win" ? CHROMEOS_GAME_LIBRARY_ID :
+      win?.dataset.appId || this.wm.guessAppIdFromWinId(winId) || winId;
+    const isGame = isChromeOsGame(appId, {
+      type: win?.dataset.appType || (win?.dataset.isGame === "true" ? "game" : null),
+    });
+    const entry = { appId, icon, title, isGame };
+    this.runningItems.set(winId, entry);
+    if (isGame) return;
 
+    const pinned = this.pinnedItems.find((pin) => pin.appId === appId && pin.el);
     if (pinned) {
-      pinned.el.classList.add("active");
-      this.runningItems.set(winId, { isPinned: true, pinnedRef: pinned });
+      pinned.el.classList.add("running");
+      if (winId === this.activeWinId) pinned.el.classList.add("active");
       return;
     }
 
-    const item = createElement("div", {
-      className: "shelf-running-item",
-      attributes: { "data-win-id": winId },
-    });
-    const iconEl = createElement("div", { className: "shelf-item-icon" });
-    const effective = getEffectiveIcon(icon);
-    if (typeof effective === "string" && effective.startsWith("papirus:")) {
-      iconEl.innerHTML = `<img src="${resolveIconUrl(effective)}" class="papirus-icon papirus-icon--22" alt="${title}" />`;
-    } else if (typeof effective === "string" && effective.startsWith("fa")) {
-      iconEl.innerHTML = `<i class="${effective}"></i>`;
-    } else {
-      const resolved = resolveIconUrl(effective);
-      if (
-        typeof resolved === "string" &&
-        (resolved.startsWith("http") ||
-          resolved.startsWith("data:") ||
-          resolved.startsWith("/"))
-      ) {
-        const img = createElement("img", {
-          attributes: { src: resolved, alt: title },
-        });
-        iconEl.appendChild(img);
-      } else if (typeof effective === "string" && effective.startsWith("fa")) {
-        iconEl.innerHTML = `<i class="${effective}"></i>`;
-      } else {
-        const img = createElement("img", {
-          attributes: { src: resolved, alt: title },
-        });
-        iconEl.appendChild(img);
-      }
-    }
-    item.appendChild(iconEl);
-    const dot = createElement("div", { className: "shelf-running-dot" });
-    item.appendChild(dot);
+    const item = createShelfAppButton(
+      "shelf-running-item",
+      { "data-win-id": winId, "data-app-id": appId },
+      icon,
+      appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : title,
+    );
+    item.classList.toggle("active", winId === this.activeWinId);
 
     item.addEventListener("click", () => {
-      const targetWin = $(`#${winId}`);
-      if (targetWin) {
-        if (targetWin.style.display === "none") {
-          targetWin.style.display = "";
-        }
-        this.wm.bringToFront(targetWin);
-      }
+      this.focusRunningWindow($(`#${CSS.escape(winId)}`));
     });
     item.addEventListener("contextmenu", (e) => {
       e.preventDefault();
-      const targetWin = $(`#${winId}`);
+      const targetWin = $(`#${CSS.escape(winId)}`);
       if (!targetWin) return;
       showStartStyleMenu(e, (addMenuItem, addSeparator) => {
         if (this.wm.buildContextMenuItems) {
@@ -334,33 +372,36 @@ export class Shelf {
           () => this.wm.closeWindow(targetWin),
           "papirus:actions/window-close",
         );
+        if (appId === CHROMEOS_GAME_LIBRARY_ID) {
+          this.addRunningGameMenuItems(addMenuItem, addSeparator);
+        }
       });
     });
 
     this.appsContainer.appendChild(item);
-    this.runningItems.set(winId, { el: item, isPinned: false });
+    entry.el = item;
   }
 
   removeRunningItem(winId) {
     const entry = this.runningItems.get(winId);
     if (!entry) return;
     this.runningItems.delete(winId);
-    if (entry.isPinned && entry.pinnedRef) {
-      entry.pinnedRef.el.classList.remove("active");
-      return;
+    entry.el?.remove();
+    const pinned = this.pinnedItems.find((pin) => pin.appId === entry.appId);
+    if (![...this.runningItems.values()].some((other) => other.appId === entry.appId)) {
+      pinned?.el?.classList.remove("running", "active");
     }
-    if (entry.el) {
-      entry.el.remove();
-    }
+    if (this.activeWinId === winId) this.updateActiveState(null);
   }
 
   updateActiveState(winId) {
+    this.activeWinId = winId;
+    const activeApp = this.runningItems.get(winId)?.appId;
+    this.pinnedItems.forEach((pin) => {
+      pin.el?.classList.toggle("active", pin.appId === activeApp);
+    });
     this.runningItems.forEach((entry, id) => {
-      if (entry.isPinned && entry.pinnedRef) {
-        entry.pinnedRef.el.classList.toggle("active", id === winId);
-      } else if (entry.el) {
-        entry.el.classList.toggle("active", id === winId);
-      }
+      entry.el?.classList.toggle("active", id === winId);
     });
   }
 

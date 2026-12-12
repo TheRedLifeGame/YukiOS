@@ -2,13 +2,14 @@ import { $ } from "../shared/domUtils.js";
 import { os, MODES } from "../framework.js";
 
 export function getSnapAreaPx() {
-  const taskbar = $("#taskbar");
+  const shelf = $("html.chromeos-mode #chromeos-shelf:not(.shelf-autohide)");
+  const taskbar = shelf || $("#taskbar");
   let taskbarPosition = "bottom";
   let taskbarH = 0;
   if (taskbar) {
-    taskbarPosition = taskbar.classList.contains("position-left")
+    taskbarPosition = taskbar.matches(".position-left, .shelf-pos-left")
       ? "left"
-      : taskbar.classList.contains("position-right")
+      : taskbar.matches(".position-right, .shelf-pos-right")
         ? "right"
         : taskbar.classList.contains("position-top")
           ? "top"

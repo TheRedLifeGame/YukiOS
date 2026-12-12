@@ -1,4 +1,3 @@
-import { appMap } from "../games/gamesList.js";
 import { APP_DESCRIPTIONS, descriptionMap } from "../games/gameDescriptions.js";
 import { resolveIconUrl } from "../shared/assetResolver.js";
 import { getAppRegistry } from "../appRegistry.js";
@@ -8,24 +7,28 @@ import {
 } from "../settings/settingsNav.js";
 import { StorageKeys, os } from "../framework.js";
 import { KeybindManager } from "../keybindManager.js";
-import {
-  $,
-  createElement,
-  setStyle,
-  setText,
-  addClass,
-  removeClass,
-} from "../shared/domUtils.js";
+import { $, createElement } from "../shared/domUtils.js";
 import { modeManager, MODES } from "../modeManager.js";
 import { showContextMenu } from "../shared/contextMenu.js";
+import { BusEvents } from "../core/EventBus.js";
+import { CHROMEOS_GAME_LIBRARY_ID, isChromeOsGame } from "./appVisibility.js";
 
 const SEARCH_DEBOUNCE = 150;
+const FEATURED_APPS = [
+  "browserApp", "explorerApp", "settingsApp", CHROMEOS_GAME_LIBRARY_ID, "terminalApp",
+];
+const LIBRARY_SEARCH_TERMS = "Yuki Steam game games game library arcade";
 
 export class Launcher {
   constructor() {
     this.el = null;
     this.searchInput = null;
     this.gridContainer = null;
+    this.recentSection = null;
+    this.recentGrid = null;
+    this.recentHeading = null;
+    this.gridHeading = null;
+    this.content = null;
     this.isOpen = false;
     this.searchDebounceTimer = null;
     this.keyboardHandler = null;
@@ -41,8 +44,8 @@ export class Launcher {
 
   init() {
     this.bindGlobalEvents();
-    os.events.on("MODE_ENTERED", this.boundModeChanged);
-    os.events.on("MODE_EXITED", this.boundModeChanged);
+    os.events.on(BusEvents.MODE_ENTERED, this.boundModeChanged);
+    os.events.on(BusEvents.MODE_EXITED, this.boundModeChanged);
   }
 
   destroy() {
@@ -56,8 +59,8 @@ export class Launcher {
       document.removeEventListener("keydown", this.keyboardHandler);
       this.keyboardHandler = null;
     }
-    os.events.off("MODE_ENTERED", this.boundModeChanged);
-    os.events.off("MODE_EXITED", this.boundModeChanged);
+    os.events.off(BusEvents.MODE_ENTERED, this.boundModeChanged);
+    os.events.off(BusEvents.MODE_EXITED, this.boundModeChanged);
   }
 
   onModeChanged({ id }) {
@@ -68,44 +71,53 @@ export class Launcher {
 
   createDOM() {
     this.el = createElement("div", { id: "chromeos-launcher" });
-    const logoUrl = resolveIconUrl("/static/icons/logo.png");
     this.el.innerHTML = `
       <div class="launcher-overlay">
         <div class="launcher-container">
           <div class="launcher-search-wrapper">
-            <img src="${logoUrl}" class="launcher-search-icon" alt="Logo" />
-            <input type="text" class="launcher-search-input" placeholder="Search apps..." />
+            <svg class="launcher-search-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <input type="search" class="launcher-search-input" placeholder="Search your apps and settings" aria-label="Search your apps and settings" autocomplete="off" spellcheck="false" />
           </div>
-          <div class="launcher-grid"></div>
+          <div class="launcher-content">
+            <section class="launcher-recent" aria-labelledby="launcher-recent-title">
+              <h2 id="launcher-recent-title" class="launcher-section-title">Suggested apps</h2>
+              <div class="launcher-recent-grid"></div>
+            </section>
+            <h2 id="launcher-grid-title" class="launcher-section-title">All apps</h2>
+            <div class="launcher-grid" aria-labelledby="launcher-grid-title"></div>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(this.el);
-    this.searchInput = this.el.querySelector(".launcher-search-input");
-    this.gridContainer = this.el.querySelector(".launcher-grid");
+    this.searchInput = $(".launcher-search-input", this.el);
+    this.gridContainer = $(".launcher-grid", this.el);
+    this.recentSection = $(".launcher-recent", this.el);
+    this.recentGrid = $(".launcher-recent-grid", this.el);
+    this.recentHeading = $("#launcher-recent-title", this.el);
+    this.gridHeading = $("#launcher-grid-title", this.el);
+    this.content = $(".launcher-content", this.el);
     this.bindDOMEvents();
   }
 
   bindGlobalEvents() {
     this.keyboardHandler = (e) => {
-      if (KeybindManager.matches(e, "chromeos.launcher")) {
+      if (modeManager.isActive(MODES.CHROME_OS) && KeybindManager.matches(e, "chromeos.launcher")) {
         e.preventDefault();
-        if (modeManager.isActive(MODES.CHROME_OS)) {
-          this.toggle();
-        }
+        if (!e.repeat) this.toggle();
         return;
       }
       if (!this.isOpen) return;
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
-        this.close();
+        this.close({ restoreFocus: true });
       }
     };
     document.addEventListener("keydown", this.keyboardHandler);
   }
 
   bindDOMEvents() {
-    this.searchInput.addEventListener("input", (e) => this.handleSearch(e));
+    this.searchInput.addEventListener("input", () => this.handleSearch());
     this.searchInput.addEventListener("keydown", (e) =>
       this.handleSearchKeybind(e),
     );
@@ -114,40 +126,29 @@ export class Launcher {
 
   handleClickOutside(e) {
     if (!this.isOpen) return;
-    if (!this.el.contains(e.target)) {
+    if (!this.el.contains(e.target) && !e.target.closest?.("#context-menu, .shelf-launcher-btn")) {
       this.close();
     }
   }
 
   handleSearchKeybind(e) {
-    if (e.key === "Enter") {
-      const firstItem = this.gridContainer.querySelector(".launcher-app-item");
-      if (firstItem) {
-        firstItem.click();
-      }
-    }
+    if (e.key !== "Enter" || e.isComposing || !this.searchInput.value.trim()) return;
+    e.preventDefault();
+    clearTimeout(this.searchDebounceTimer);
+    this.renderApps(this.searchInput.value.trim());
+    $(".launcher-app-item", this.gridContainer)?.click();
   }
 
-  handleSearch(e) {
+  handleSearch() {
     clearTimeout(this.searchDebounceTimer);
     this.searchDebounceTimer = setTimeout(() => {
-      const query = e.target.value.toLowerCase().trim();
-      const items = this.gridContainer.querySelectorAll(".launcher-app-item");
-      items.forEach((item) => {
-        const appId = item.dataset.appId;
-        const title =
-          item
-            .querySelector(".launcher-app-label")
-            ?.textContent?.toLowerCase() || "";
-        const match = this.fuzzyMatch(query, title);
-        item.style.display = match ? "flex" : "none";
-      });
+      if (this.isOpen) this.renderApps(this.searchInput.value.trim());
     }, SEARCH_DEBOUNCE);
   }
 
   toggle() {
     if (this.isOpen) {
-      this.close();
+      this.close({ restoreFocus: true });
     } else {
       this.open();
     }
@@ -160,23 +161,27 @@ export class Launcher {
       this.domCreated = true;
     }
     this.isOpen = true;
+    this.shelf?.launcherBtn?.setAttribute("aria-expanded", "true");
     this.el.style.display = "flex";
     requestAnimationFrame(() => {
-      this.el.classList.add("open");
+      if (this.isOpen) this.el.classList.add("open");
     });
     this.searchInput.value = "";
+    this.renderApps("");
     this.searchInput.focus();
-    if (this.gridContainer.children.length === 0) {
-      this.renderApps("");
-    }
   }
 
-  close() {
+  close({ restoreFocus = false } = {}) {
+    if (!this.isOpen) return;
     this.isOpen = false;
+    clearTimeout(this.searchDebounceTimer);
+    this.shelf?.launcherBtn?.setAttribute("aria-expanded", "false");
+    if (restoreFocus) this.shelf?.launcherBtn?.focus();
     if (this.el) {
       this.el.classList.remove("open");
+      const launcher = this.el;
       setTimeout(() => {
-        if (!this.isOpen) this.el.style.display = "none";
+        if (!this.isOpen) launcher.style.display = "none";
       }, 250);
     }
   }
@@ -204,57 +209,47 @@ export class Launcher {
   }
 
   renderApps(query) {
-    this.gridContainer.innerHTML = "";
+    this.gridContainer.replaceChildren();
+    this.content.scrollTop = 0;
+    this.gridHeading.textContent = query ? "Search results" : "All apps";
 
     const appRegistry = getAppRegistry();
     const allApps = os.app.getAllApps();
     const results = [];
 
-    const allGameEntries = Object.entries(appMap).filter(
-      ([appId, appData]) => appData.type === "game",
-    );
-    const allGameIds = new Set(allGameEntries.map(([appId]) => appId));
-    const gameEntries = allGameEntries.slice(0, 30);
-
     const addAppResult = (appId, appData) => {
       if (
+        isChromeOsGame(appId, appData) ||
         appRegistry.isAppUninstalled(appId) ||
         appRegistry.isAppDisabled(appId)
       ) {
         return;
       }
 
-      const title = (appData.title || appId).toLowerCase();
+      const appTitle = appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : appData.title || appId;
+      const title = appRegistry.getAppDisplayName(appId, appTitle);
       const description = (
-        APP_DESCRIPTIONS[appId] ||
+        appData.description || APP_DESCRIPTIONS[appId] ||
         descriptionMap[appId] ||
         ""
       ).toLowerCase();
 
-      if (
-        !this.fuzzyMatch(query, title) &&
-        !this.fuzzyMatch(query, description)
-      ) {
-        return;
-      }
+      const terms = appId === CHROMEOS_GAME_LIBRARY_ID ? LIBRARY_SEARCH_TERMS : "";
+      if (![title, appTitle, terms, description].some((field) => this.fuzzyMatch(query, field))) return;
 
       results.push({
         appId,
-        appData,
-        title: appData.title || appId,
+        appData: { ...appData, title: appTitle },
+        title,
+        rank: this.getSearchRank(query, title, terms),
       });
     };
 
-    gameEntries.forEach(([appId, appData]) => {
-      addAppResult(appId, appData);
-    });
-
     Object.entries(allApps).forEach(([appId, appData]) => {
-      if (allGameIds.has(appId)) return;
       addAppResult(appId, appData);
     });
 
-    SETTINGS_CATEGORIES.forEach((cat) => {
+    if (query) SETTINGS_CATEGORIES.forEach((cat) => {
       const title = `Settings: ${cat.title}`;
 
       if (this.fuzzyMatch(query, title.toLowerCase())) {
@@ -270,16 +265,15 @@ export class Launcher {
               category: "system",
             },
             title,
+            rank: this.getSearchRank(query, cat.title),
           });
         }
       }
     });
 
-    results.sort((a, b) => a.title.localeCompare(b.title));
-
-    const displayResults = results;
-
-    displayResults.forEach(({ appId, appData }) => {
+    results.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+    this.renderRecentApps(query, results);
+    results.forEach(({ appId, appData }) => {
       const item = this.createAppItem(appId, appData);
       this.gridContainer.appendChild(item);
     });
@@ -294,26 +288,60 @@ export class Launcher {
     }
   }
 
+  getSearchRank(query, title, terms = "") {
+    const needle = query.toLowerCase();
+    const name = title.toLowerCase();
+    if (!needle || name === needle || terms.toLowerCase().split(" ").includes(needle)) return 0;
+    if (name.startsWith(needle)) return 1;
+    return this.fuzzyMatch(needle, name) ? 2 : 3;
+  }
+
+  renderRecentApps(query, results) {
+    this.recentGrid.replaceChildren();
+    this.recentSection.hidden = Boolean(query);
+    if (query) return;
+
+    const saved = os.storage.get(StorageKeys.recentlyUsedApps);
+    const recent = Array.isArray(saved) ? saved : [];
+    const available = new Map(results.map((app) => [app.appId, app]));
+    this.recentHeading.textContent = recent.some((id) => available.has(id)) ? "Recent apps" : "Suggested apps";
+    const suggested = [...new Set([...recent, ...FEATURED_APPS])]
+      .filter((id) => available.has(id))
+      .slice(0, FEATURED_APPS.length);
+    this.recentSection.hidden = suggested.length === 0;
+    for (const appId of suggested) {
+      const { appData } = available.get(appId);
+      this.recentGrid.appendChild(this.createAppItem(appId, appData));
+    }
+  }
+
   createAppItem(appId, appData) {
-    const item = createElement("div", { className: "launcher-app-item" });
+    const item = createElement("button", {
+      className: "launcher-app-item",
+      attributes: { type: "button" },
+    });
     item.dataset.appId = appId;
 
-    const rawIcon = appData.icon || "papirus:actions/bookmark-new";
+    const rawIcon = typeof appData.icon === "string"
+      ? appData.icon
+      : "papirus:actions/bookmark-new";
     const iconValue = resolveIconUrl(rawIcon);
-    const iconEl = createElement("div", { className: "launcher-app-icon" });
-    if (rawIcon.startsWith("papirus:")) {
-      iconEl.innerHTML = `<img src="${iconValue}" class="papirus-icon papirus-icon--32" alt="${appData.title}" />`;
-    } else if (iconValue.startsWith("fa")) {
-      iconEl.innerHTML = `<i class="${iconValue}"></i>`;
+    const iconEl = createElement("span", {
+      className: "launcher-app-icon",
+      attributes: { "aria-hidden": "true" },
+    });
+    if (/^fa(?:[a-z]*\s|-)/.test(iconValue)) {
+      iconEl.appendChild(createElement("i", { className: iconValue }));
     } else {
       const img = createElement("img", {
-        attributes: { src: iconValue, alt: appData.title },
+        className: rawIcon.startsWith("papirus:") ? "papirus-icon papirus-icon--32" : "",
+        attributes: { src: iconValue, alt: "", loading: "lazy" },
       });
       iconEl.appendChild(img);
     }
     item.appendChild(iconEl);
 
-    const label = createElement("div", { className: "launcher-app-label" });
+    const label = createElement("span", { className: "launcher-app-label" });
     const appRegistry = getAppRegistry();
     label.textContent = appRegistry.getAppDisplayName(
       appId,
@@ -352,7 +380,7 @@ export class Launcher {
       if (!isSettings && this.shelf) {
         items.push({
           id: "ctx-pin",
-          label: isPinned ? "Unpin from taskbar" : "Pin to taskbar",
+          label: isPinned ? "Unpin from shelf" : "Pin to shelf",
           action: "togglePin",
           icon: isPinned
             ? "papirus:actions/window-pin"
