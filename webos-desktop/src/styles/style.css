@@ -214,7 +214,8 @@ body {
   user-select: none;
 }
 
-body > iframe#nl-badge-frame[title="Powered by Netlify"] {
+body > iframe#nl-badge-frame[title="Powered by Netlify"],
+body div.extension-button-grid {
   display: none !important;
 }
 
