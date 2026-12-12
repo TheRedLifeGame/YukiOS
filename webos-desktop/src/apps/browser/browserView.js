@@ -1038,13 +1038,17 @@ export function buildBrowserView(rootContainer, opts = {}) {
     attributes: { hidden: "" },
   });
   directNotice.appendChild(
-    createElement("span", { text: "Some sites block embedded browsing." }),
+    createElement("span", { text: "If this page is blocked here, open it directly without a proxy." }),
   );
+  const sameTabLink = createElement("a", {
+    text: "Open in this tab",
+    attributes: { target: "_top", rel: "noreferrer" },
+  });
   const directLink = createElement("a", {
     text: "Open in host browser",
     attributes: { target: "_blank", rel: "noopener noreferrer" },
   });
-  directNotice.appendChild(directLink);
+  directNotice.append(sameTabLink, directLink);
   browserContainer.appendChild(contentParts.bookmarkBar);
   browserContainer.appendChild(contentParts.loadingWrap);
   browserContainer.appendChild(contentParts.adBar);
@@ -1239,8 +1243,10 @@ export function buildBrowserView(rootContainer, opts = {}) {
       ? active.directUrl
       : "";
     directNotice.hidden = !directUrl;
-    if (directUrl) directLink.href = directUrl;
-    else directLink.removeAttribute("href");
+    for (const link of [sameTabLink, directLink]) {
+      if (directUrl) link.href = directUrl;
+      else link.removeAttribute("href");
+    }
     tabs.forEach((tab) => {
       const isActive = active !== null && active.id === tab.id;
       const pinned = tab.isPinned === true;
