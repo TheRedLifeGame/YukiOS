@@ -5,18 +5,20 @@ import {
   SETTINGS_CATEGORIES,
   launchSettingsPane,
 } from "../settings/settingsNav.js";
-import { StorageKeys, os } from "../framework.js";
+import { os } from "../framework.js";
 import { KeybindManager } from "../keybindManager.js";
 import { $, createElement } from "../shared/domUtils.js";
 import { modeManager, MODES } from "../modeManager.js";
 import { showContextMenu } from "../shared/contextMenu.js";
 import { BusEvents } from "../core/EventBus.js";
-import { CHROMEOS_GAME_LIBRARY_ID, isChromeOsGame } from "./appVisibility.js";
+import {
+  CHROMEOS_DEFAULT_APPS,
+  CHROMEOS_GAME_LIBRARY_ID,
+  getChromeOsAppName,
+  isChromeOsGame,
+} from "./appVisibility.js";
 
 const SEARCH_DEBOUNCE = 150;
-const FEATURED_APPS = [
-  "browserApp", "explorerApp", "settingsApp", CHROMEOS_GAME_LIBRARY_ID, "terminalApp",
-];
 const LIBRARY_SEARCH_TERMS = "Yuki Steam game games game library arcade";
 
 export function resolveChromeOsAppIcon(appId, icon) {
@@ -30,9 +32,6 @@ export class Launcher {
     this.el = null;
     this.searchInput = null;
     this.gridContainer = null;
-    this.recentSection = null;
-    this.recentGrid = null;
-    this.recentHeading = null;
     this.gridHeading = null;
     this.content = null;
     this.isOpen = false;
@@ -85,11 +84,7 @@ export class Launcher {
             <input type="search" class="launcher-search-input" placeholder="Search your apps and settings" aria-label="Search your apps and settings" autocomplete="off" spellcheck="false" />
           </div>
           <div class="launcher-content">
-            <section class="launcher-recent" aria-labelledby="launcher-recent-title">
-              <h2 id="launcher-recent-title" class="launcher-section-title launcher-sr-only">Suggested apps</h2>
-              <div class="launcher-recent-grid"></div>
-            </section>
-            <h2 id="launcher-grid-title" class="launcher-section-title launcher-sr-only">All apps</h2>
+            <h2 id="launcher-grid-title" class="launcher-section-title launcher-sr-only">Default apps</h2>
             <div class="launcher-grid" aria-labelledby="launcher-grid-title"></div>
           </div>
         </div>
@@ -98,9 +93,6 @@ export class Launcher {
     document.body.appendChild(this.el);
     this.searchInput = $(".launcher-search-input", this.el);
     this.gridContainer = $(".launcher-grid", this.el);
-    this.recentSection = $(".launcher-recent", this.el);
-    this.recentGrid = $(".launcher-recent-grid", this.el);
-    this.recentHeading = $("#launcher-recent-title", this.el);
     this.gridHeading = $("#launcher-grid-title", this.el);
     this.content = $(".launcher-content", this.el);
     this.bindDOMEvents();
@@ -218,7 +210,7 @@ export class Launcher {
     this.gridContainer.replaceChildren();
     this.content.scrollTop = 0;
     this.el.classList.toggle("is-searching", Boolean(query));
-    this.gridHeading.textContent = query ? "Search results" : "All apps";
+    this.gridHeading.textContent = query ? "Search results" : "Default apps";
 
     const appRegistry = getAppRegistry();
     const allApps = os.app.getAllApps();
@@ -233,7 +225,8 @@ export class Launcher {
         return;
       }
 
-      const appTitle = appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : appData.title || appId;
+      const originalTitle = appData.title || appId;
+      const appTitle = getChromeOsAppName(appId, originalTitle);
       const title = appRegistry.getAppDisplayName(appId, appTitle);
       const description = (
         appData.description || APP_DESCRIPTIONS[appId] ||
@@ -242,19 +235,20 @@ export class Launcher {
       ).toLowerCase();
 
       const terms = appId === CHROMEOS_GAME_LIBRARY_ID ? LIBRARY_SEARCH_TERMS : "";
-      if (![title, appTitle, terms, description].some((field) => this.fuzzyMatch(query, field))) return;
+      if (![title, appTitle, terms, originalTitle, description].some((field) => this.fuzzyMatch(query, field))) return;
 
       results.push({
         appId,
         appData: { ...appData, title: appTitle },
         title,
-        rank: this.getSearchRank(query, title, terms),
+        rank: this.getSearchRank(query, title, terms || originalTitle),
       });
     };
 
-    Object.entries(allApps).forEach(([appId, appData]) => {
-      addAppResult(appId, appData);
-    });
+    const candidates = query ? Object.keys(allApps) : CHROMEOS_DEFAULT_APPS;
+    for (const appId of candidates) {
+      if (Object.hasOwn(allApps, appId)) addAppResult(appId, allApps[appId]);
+    }
 
     if (query) SETTINGS_CATEGORIES.forEach((cat) => {
       const title = `Settings: ${cat.title}`;
@@ -278,8 +272,7 @@ export class Launcher {
       }
     });
 
-    results.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
-    this.renderRecentApps(query, results);
+    if (query) results.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
     results.forEach(({ appId, appData }) => {
       const item = this.createAppItem(appId, appData);
       this.gridContainer.appendChild(item);
@@ -298,28 +291,10 @@ export class Launcher {
   getSearchRank(query, title, terms = "") {
     const needle = query.toLowerCase();
     const name = title.toLowerCase();
-    if (!needle || name === needle || terms.toLowerCase().split(" ").includes(needle)) return 0;
+    const aliases = terms.toLowerCase();
+    if (!needle || name === needle || aliases === needle || aliases.split(" ").includes(needle)) return 0;
     if (name.startsWith(needle)) return 1;
     return this.fuzzyMatch(needle, name) ? 2 : 3;
-  }
-
-  renderRecentApps(query, results) {
-    this.recentGrid.replaceChildren();
-    this.recentSection.hidden = Boolean(query);
-    if (query) return;
-
-    const saved = os.storage.get(StorageKeys.recentlyUsedApps);
-    const recent = Array.isArray(saved) ? saved : [];
-    const available = new Map(results.map((app) => [app.appId, app]));
-    this.recentHeading.textContent = recent.some((id) => available.has(id)) ? "Recent apps" : "Suggested apps";
-    const suggested = [...new Set([...recent, ...FEATURED_APPS])]
-      .filter((id) => available.has(id))
-      .slice(0, FEATURED_APPS.length);
-    this.recentSection.hidden = suggested.length === 0;
-    for (const appId of suggested) {
-      const { appData } = available.get(appId);
-      this.recentGrid.appendChild(this.createAppItem(appId, appData));
-    }
   }
 
   createAppItem(appId, appData) {

@@ -1,0 +1,14 @@
+{
+  "date": "December 12, 2026",
+  "label": "Light ChromeOS Launcher",
+  "sections": [
+    {
+      "icon": "fas fa-search",
+      "title": "ChromeOS Launcher",
+      "items": [
+        ["fas fa-th", "Default Apps", "Show essentials first and find other utilities by searching."],
+        ["fas fa-sun", "Light Theme", "Use light surfaces across the ChromeOS launcher, shelf, and Quick Settings."]
+      ]
+    }
+  ]
+}

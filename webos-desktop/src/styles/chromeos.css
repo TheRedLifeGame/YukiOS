@@ -17,15 +17,15 @@
 html.chromeos-mode {
   --chromeos-shelf-size: 56px;
   --chromeos-launcher-width: 544px;
-  --chromeos-panel: #202124;
-  --chromeos-elevated: color-mix(in srgb, var(--chromeos-panel) 89%, transparent);
-  --chromeos-shelf: color-mix(in srgb, var(--chromeos-panel) 76%, transparent);
-  --chromeos-tile: #303236;
-  --chromeos-hover: #3c4043;
-  --chromeos-fg: #e3e3e3;
-  --chromeos-muted: #c4c7c5;
-  --chromeos-accent: #a8c7fa;
-  --chromeos-accent-fg: #062e6f;
+  --chromeos-panel: #f0f4f9;
+  --chromeos-elevated: color-mix(in srgb, var(--chromeos-panel) 94%, transparent);
+  --chromeos-shelf: color-mix(in srgb, var(--chromeos-panel) 82%, transparent);
+  --chromeos-tile: #e0e7f1;
+  --chromeos-hover: #d3e0f1;
+  --chromeos-fg: #202124;
+  --chromeos-muted: #444746;
+  --chromeos-accent: #c2e7ff;
+  --chromeos-accent-fg: #001d35;
   --chromeos-divider: color-mix(in srgb, var(--chromeos-fg) 12%, transparent);
   --chromeos-font: "ChromeOS Roboto", Roboto, "Segoe UI", Arial, sans-serif;
 }
@@ -34,16 +34,6 @@ html.chromeos-mode {
   html.chromeos-mode {
     --chromeos-launcher-width: 640px;
   }
-}
-
-html.chromeos-mode[data-theme="light"] {
-  --chromeos-panel: #f0f4f9;
-  --chromeos-tile: #e0e7f1;
-  --chromeos-hover: #d3e0f1;
-  --chromeos-fg: #202124;
-  --chromeos-muted: #444746;
-  --chromeos-accent: #c2e7ff;
-  --chromeos-accent-fg: #001d35;
 }
 
 html.chromeos-mode #taskbar {
@@ -224,7 +214,7 @@ html.chromeos-mode #chromeos-shelf {
 
 .shelf-item-icon svg {
   font-size: 36px;
-  color: var(--text-primary);
+  color: var(--chromeos-fg);
 }
 
 html.chromeos-mode #chromeos-shelf [data-app-id="settingsApp"] .shelf-item-icon,
@@ -471,20 +461,11 @@ html.chromeos-mode:has(#chromeos-shelf:is(.shelf-pos-left, .shelf-pos-right))
   color: var(--chromeos-muted);
 }
 
-#chromeos-launcher :is(.launcher-grid, .launcher-recent-grid) {
+#chromeos-launcher .launcher-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
-  padding: 8px 12px;
-}
-
-#chromeos-launcher .launcher-recent {
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--chromeos-divider);
-}
-
-#chromeos-launcher .launcher-recent[hidden] {
-  display: none;
+  padding: 12px;
 }
 
 #chromeos-launcher .launcher-app-item {
@@ -565,7 +546,7 @@ html.chromeos-mode:has(#chromeos-shelf:is(.shelf-pos-left, .shelf-pos-right))
     transform: none;
   }
 
-  #chromeos-launcher :is(.launcher-grid, .launcher-recent-grid) {
+  #chromeos-launcher .launcher-grid {
     grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
   }
 }
@@ -577,25 +558,25 @@ html.chromeos-mode:has(#chromeos-shelf:is(.shelf-pos-left, .shelf-pos-right))
 }
 
 
-html.chromeos-mode {
-  --surface-1: #000000a3;
-  --surface-2: #000000a3;
-  --surface-3: #000000a3;
-  --brand: oklch(58% 0.14 255);
-  --brand-dim: oklch(58% 0.14 255 / 0.15);
-}
-
 html.chromeos-mode #audio-mixer-panel,
 html.chromeos-mode #clipboard-tray-popup,
 html.chromeos-mode #display-performance-tray-popup,
 html.chromeos-mode #network-tray-popup,
 html.chromeos-mode .calendar-popup {
-  background: #000000a3 !important;
+  --bg-primary: var(--chromeos-panel);
+  --bg-secondary: var(--chromeos-tile);
+  --text-primary: var(--chromeos-fg);
+  --text-secondary: var(--chromeos-muted);
+  --surface-1: var(--chromeos-panel);
+  --surface-2: var(--chromeos-tile);
+  --surface-3: var(--chromeos-hover);
+  background: var(--chromeos-elevated) !important;
+  color: var(--chromeos-fg);
   backdrop-filter: blur(25px) !important;
   -webkit-backdrop-filter: blur(25px) !important;
   border-radius: 16px !important;
-  border: 1px solid black !important;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5) !important;
+  border: 1px solid var(--chromeos-divider) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.24) !important;
 }
 
 html.chromeos-mode
@@ -724,7 +705,7 @@ html.chromeos-mode .window > .window-header .window-controls button svg {
 }
 
 .shelf-status-clock:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--chromeos-divider);
 }
 
 .shelf-status-icons {
@@ -733,13 +714,13 @@ html.chromeos-mode .window > .window-header .window-controls button svg {
   height: 36px;
   border-radius: 25px;
   cursor: pointer;
-  color: var(--text-primary);
+  color: var(--chromeos-fg);
   font-size: 13px;
   transition: background 0.12s;
 }
 
 .shelf-status-icons:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--chromeos-divider);
 }
 
 .shelf-status-battery {
@@ -751,7 +732,7 @@ html.chromeos-mode .window > .window-header .window-controls button svg {
 .shelf-status .shelf-battery-btn {
   background: transparent;
   border: none;
-  color: var(--text-primary);
+  color: var(--chromeos-fg);
   height: 36px;
   padding: 0 8px;
   border-radius: 25px;
@@ -764,7 +745,7 @@ html.chromeos-mode .window > .window-header .window-controls button svg {
 }
 
 .shelf-status .shelf-battery-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--chromeos-divider);
 }
 
 .shelf-status .shelf-battery-btn svg,
@@ -1053,7 +1034,7 @@ html.chromeos-mode:has(#chromeos-shelf.shelf-pos-right) #chromeos-quick-settings
 }
 
 .chromeos-qs-slider.is-active .chromeos-qs-slider-icon {
-  color: var(--bg-primary);
+  color: var(--chromeos-accent-fg);
 }
 
 .chromeos-qs-slider-icon svg,
@@ -1069,7 +1050,7 @@ html.chromeos-mode:has(#chromeos-shelf.shelf-pos-right) #chromeos-quick-settings
   top: 50%;
   height: 2px;
   border-radius: 2px;
-  background: var(--text-primary);
+  background: var(--chromeos-fg);
   transform: translateY(-50%) rotate(-45deg) scaleX(0);
   transform-origin: center;
   pointer-events: none;
@@ -1114,7 +1095,7 @@ html.chromeos-mode:has(#chromeos-shelf.shelf-pos-right) #chromeos-quick-settings
 }
 
 .chromeos-qs-slider.is-active .range-slider .range-slider__fill {
-  background: var(--text-primary);
+  background: var(--chromeos-accent);
 }
 
 .chromeos-qs-slider .range-slider .range-slider__thumb {

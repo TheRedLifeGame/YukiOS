@@ -6,7 +6,7 @@ import { BusEvents } from "../core/EventBus.js";
 import { showStartStyleMenu } from "../shared/contextMenu.js";
 import { toggleDesktopFullscreen } from "../desktopui/startFullscreen.js";
 import { getLauncher, initLauncher, destroyLauncher, resolveChromeOsAppIcon } from "./Launcher.js";
-import { CHROMEOS_GAME_LIBRARY_ID, isChromeOsGame } from "./appVisibility.js";
+import { CHROMEOS_GAME_LIBRARY_ID, getChromeOsAppName, isChromeOsGame } from "./appVisibility.js";
 import { getAppRegistry } from "../appRegistry.js";
 import { ChromeOsQuickSettings } from "./quickSettings.js";
 import { getEffectiveIcon } from "../shared/iconPack.js";
@@ -251,8 +251,10 @@ export class Shelf {
     this.appsContainer.replaceChildren();
     this.pinnedItems.forEach((app) => {
       if (isChromeOsGame(app.appId, app)) return;
-      const title =
-        app.appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : app.title || app.appId;
+      const title = getAppRegistry().getAppDisplayName(
+        app.appId,
+        getChromeOsAppName(app.appId, app.title),
+      );
       const item = createShelfAppButton(
         "shelf-pinned-item",
         { "data-app-id": app.appId },
@@ -351,7 +353,7 @@ export class Shelf {
       "shelf-running-item",
       { "data-win-id": winId, "data-app-id": appId },
       icon,
-      appId === CHROMEOS_GAME_LIBRARY_ID ? "YukiSteam" : title,
+      getAppRegistry().getAppDisplayName(appId, getChromeOsAppName(appId, title)),
     );
     item.classList.toggle("active", winId === this.activeWinId);
 
