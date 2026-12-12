@@ -1,0 +1,14 @@
+{
+  "date": "December 12, 2026",
+  "label": "Kiosk Fullscreen",
+  "sections": [
+    {
+      "icon": "fas fa-expand",
+      "title": "Kiosk Fullscreen",
+      "items": [
+        ["fas fa-desktop", "Installed App Launch", "Launch installed YukiOS in fullscreen on supported browsers."],
+        ["fas fa-expand", "Taskbar Control", "Use the fullscreen button to switch modes from the taskbar."]
+      ]
+    }
+  ]
+}

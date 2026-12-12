@@ -46,6 +46,7 @@ import { SystemUtilities } from "../system.js";
 import { videos } from "../wallpaperList.js";
 import { vantaPresets } from "../vantaPresets.js";
 import { downloadBlob } from "../utils/utils.js";
+import { toggleDesktopFullscreen } from "./startFullscreen.js";
 
 function isCursorFileName(fileName) {
   const lower = fileName.toLowerCase();
@@ -1165,13 +1166,7 @@ export class DesktopContextMenuManager {
       menu.appendChild(
         item(
           "Full screen",
-          () => {
-            if (document.fullscreenElement) {
-              document.exitFullscreen();
-            } else {
-              document.documentElement.requestFullscreen();
-            }
-          },
+          toggleDesktopFullscreen,
           "fa-expand",
         ),
       );
@@ -1540,13 +1535,7 @@ export class DesktopContextMenuManager {
       menu.appendChild(
         item(
           "Full screen",
-          () => {
-            if (document.fullscreenElement) {
-              document.exitFullscreen();
-            } else {
-              document.documentElement.requestFullscreen();
-            }
-          },
+          toggleDesktopFullscreen,
           "fa-expand",
         ),
       );

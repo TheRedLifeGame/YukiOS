@@ -308,6 +308,37 @@
   font-size: 1em;
 }
 
+#desktop-fullscreen-button:not([hidden]) {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 2em;
+  height: 2em;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#desktop-fullscreen-button svg {
+  width: 1.125em;
+  height: 1.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#desktop-fullscreen-button:is(:hover, :focus-visible) {
+  background: var(--glass-border);
+}
+
 #start-button {
   width: 50px;
   height: 40px;

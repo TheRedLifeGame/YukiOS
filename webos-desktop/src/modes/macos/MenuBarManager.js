@@ -15,6 +15,7 @@ import { DEFAULT_SYSTEM_MENUS, APP_MENU_OVERRIDES } from "./appMenus.js";
 import { StorageKeys } from "../../StorageKeys.js";
 import { os, MODES, ServiceKeys } from "../../framework.js";
 import { applyTransparentUI } from "../../settings/settingsApply.js";
+import { toggleDesktopFullscreen } from "../../desktopui/startFullscreen.js";
 
 export class MenuBarManager {
   constructor(os) {
@@ -603,13 +604,7 @@ const ACTION_MAP = {
     if (taskbar)
       taskbar.style.display = taskbar.style.display === "none" ? "" : "none";
   },
-  "window:fullscreen": () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
-    }
-  },
+  "window:fullscreen": toggleDesktopFullscreen,
   "window:maximize": () => {
     const focused = $(".window[style*='z-index']");
     if (focused) {
